@@ -23,4 +23,4 @@ The [activity recognition module](activity/README.md) provides standalone infere
 
 ## Authors
 
-Andrew Garabolio, Ei Ei Khaing, Owen Draves, Brandon Daubs, and Gurman Gill.
+Andrew Garberolio, Ei Ei Khaing, Owen Draves, Brandon Daubs, and Gurman Gill.
