@@ -28,5 +28,10 @@ dinov3-vits16-pretrain-lvd1689m/
 *.pth
 *.safetensors
 
+# Models required by the notebook pipeline
+!/pipeline_notebook/yolo26s-pose.pt
+!/pipeline_notebook/yolo26s-sem-ade20k.pt
+!/pipeline_notebook/models/resnet18_scene_classifier.pth
+
 # OS metadata
 .DS_Store
