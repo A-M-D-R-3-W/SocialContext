@@ -155,26 +155,9 @@ GP_DEVICE = str(gp_device)
 # All models, including the worker, receive this same device selection.
 print(f"Using {GP_DEVICE}: {gp_gpu_name or 'CPU'}", flush=True)
 
-model = YOLO("yolo26s-sem-ade20k.pt")
+from ground_segmentation import GPGroundSegmenter
 
-ground_classes = {
-    "floor",
-    "rug",
-    "road",
-    "sidewalk",
-    "path",
-    "grass",
-    "earth",
-}
-
-floor_ids = [
-    class_id
-    for class_id, name in model.names.items()
-    if name.lower() in ground_classes
-]
-
-if not floor_ids:
-    raise ValueError("No matching ground classes found.")
+gp_ground_segmenter = GPGroundSegmenter(gp_device, "yolo26s-sem-ade20k.pt")
 
 """### 2.2 Check video"""
 
@@ -186,38 +169,6 @@ import cv2
 from video_io import gp_probe_video
 
 gp_video_info = gp_probe_video(GP_VIDEO_PATH, GP_FPS_OVERRIDE)
-
-"""### 2.3 Ground masks"""
-
-occluder_ids = [
-    class_id
-    for class_id, name in model.names.items()
-    if name.lower() in {"person", "bicycle"}
-]
-
-
-def gp_ground_masks(bgr):
-    height, width = bgr.shape[:2]
-    result = model.predict(source=bgr, imgsz=640, device=gp_device, save=False, verbose=False)[0]
-    labels = result.semantic_mask.data.cpu().numpy().squeeze()
-    if labels.shape != (height, width):
-        labels = cv2.resize(
-            labels.astype(np.float32), (width, height), interpolation=cv2.INTER_NEAREST
-        )
-
-    visible = np.isin(labels, floor_ids)
-    occluders = np.isin(labels, occluder_ids)
-    if not visible.any() or not occluders.any():
-        return visible, np.zeros_like(visible)
-
-    interpolated = cv2.inpaint(
-        visible.astype(np.uint8) * 255,
-        occluders.astype(np.uint8) * 255,
-        inpaintRadius=5,
-        flags=cv2.INPAINT_NS,
-    )
-    return visible, occluders & (interpolated >= 128) & ~visible
-
 
 from drawing import color_mask
 
@@ -232,7 +183,7 @@ if GP_PREVIEW_GROUND:
     if not preview_ok:
         raise RuntimeError("Could not decode preview frame.")
 
-    visible, inferred = gp_ground_masks(preview_bgr)
+    visible, inferred = gp_ground_segmenter.predict_masks(preview_bgr)
     preview_rgb = cv2.cvtColor(preview_bgr, cv2.COLOR_BGR2RGB)
     preview_rgb = color_mask(preview_rgb, visible, [0, 255, 0])
     preview_rgb = color_mask(preview_rgb, inferred, [255, 165, 0])
@@ -638,7 +589,7 @@ def gp_process_frame(bgr, timestamp_s, frame_index, state):
     # Geometry can fail on a usable video frame. Keep tracking and group memory running.
     stage = "segmentation_ground"
     try:
-        visible, inferred = gp_ground_masks(bgr)
+        visible, inferred = gp_ground_segmenter.predict_masks(bgr)
         visuals.update(visible=visible, inferred=inferred)
         interior = cv2.erode(visible.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
 
