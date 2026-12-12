@@ -7,7 +7,6 @@ import os
 import subprocess
 import sys
 from contextlib import suppress
-from pathlib import Path
 from queue import Empty, Queue
 from threading import Thread
 
@@ -23,11 +22,10 @@ from settings import (
     GP_BODY_ARROW_HEIGHT_FRACTION,
     GP_BODY_CONE_WIDTH_DEG,
     GP_BODY_ENABLED,
-    GP_BODY_HF_REVISION,
     GP_BODY_MATCH_IOU,
     GP_BODY_MATCH_MARGIN,
     GP_BODY_REPO_COMMIT,
-    GP_BODY_WEIGHTS_FILENAME,
+    GP_BODY_WEIGHTS_PATH,
     GP_BODY_WEIGHTS_SHA256,
 )
 
@@ -122,8 +120,6 @@ def gp_setup_body_orientation(cache_dir, *, device, half):
     if not GP_BODY_ENABLED:
         return None
 
-    from huggingface_hub import hf_hub_download
-
     if (GP_BODY_IMGSZ < 128 or not 0 <= GP_BODY_CONF <= 1
             or not 0 <= GP_BODY_NMS_IOU <= 1 or not 0 <= GP_BODY_MATCH_IOU <= 1
             or GP_BODY_MATCH_MARGIN < 0 or GP_BODY_MAX_DETECTIONS < 1
@@ -143,9 +139,7 @@ def gp_setup_body_orientation(cache_dir, *, device, half):
     if commit != GP_BODY_REPO_COMMIT:
         raise RuntimeError("JointBDOE cache does not match the pinned source revision.")
 
-    weights = Path(hf_hub_download(
-        repo_id="HoyerChou/JointBDOE", filename=GP_BODY_WEIGHTS_FILENAME, revision=GP_BODY_HF_REVISION,
-    ))
+    weights = GP_BODY_WEIGHTS_PATH
     with weights.open("rb") as source:
         checksum = hashlib.sha256()
         for chunk in iter(lambda: source.read(1024 * 1024), b""):

@@ -51,6 +51,7 @@ annotated video and prediction files.
 Edit `pipeline/settings.py` for video selection, output flags, and model paths.
 Grouping thresholds and colors remain in `pipeline/grouping.py`.
 Bundled model weights are stored in `pipeline/models/`.
+JointBDOE attribution and license are in [models/JointBDOE-NOTICE.md](models/JointBDOE-NOTICE.md).
 
 The entry script exposes `main(argv=None)`. Importing it does not parse arguments,
 load models, or change the working directory.
