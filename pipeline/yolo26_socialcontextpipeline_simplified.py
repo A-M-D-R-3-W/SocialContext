@@ -69,10 +69,12 @@ GP_STOP_ON_ERROR = True
 
 GP_TRACK_LOST_SECONDS = 1.0
 GP_TRACK_GMC_METHOD = "sparseOptFlow"  # "none" disables camera-motion compensation.
-GP_GROUP_JOIN_SECONDS = 0.30
-GP_GROUP_MIN_OBSERVATIONS = 3
-GP_GROUP_HOLD_SECONDS = 0.75
-GP_GROUP_ID_HOLD_SECONDS = 3.0  # Remember identity across gaps, without holding membership.
+from grouping import (
+    GP_GROUP_JOIN_SECONDS,
+    GP_GROUP_MIN_OBSERVATIONS,
+    GP_GROUP_HOLD_SECONDS,
+    GP_GROUP_ID_HOLD_SECONDS,
+)
 from grouping import GP_GROUP_COLORS
 GP_DRAW_LOST_TRACKS = False
 GP_UNPROJECTED_COLOR = (255, 165, 40)
@@ -247,7 +249,6 @@ import subprocess
 import sys
 from contextlib import redirect_stdout, suppress
 from io import StringIO
-from itertools import combinations
 from types import SimpleNamespace
 
 from scipy.optimize import linear_sum_assignment
@@ -1109,147 +1110,7 @@ class GPVideoTracker:
         return lost, live
 
 
-class GPGroupMemory:
-    def __init__(self):
-        self.pairs = {}
-        self.previous_groups = {}
-        self.group_last_seen = {}
-        self.next_group_id = 1
-        self.last_timestamp = None
-
-    def update(self, detections, instantaneous_groups, lost, live_ids, timestamp):
-        if self.last_timestamp is not None and timestamp <= self.last_timestamp:
-            raise ValueError("Tracking requires strictly increasing source timestamps; reset state for a new run.")
-        self.last_timestamp = float(timestamp)
-        current = {p["track_id"]: p for p in detections if p.get("track_id") is not None}
-        reliable = {tid: p for tid, p in current.items() if p["tracking_status"] == "confirmed"}
-        label_to_id = {p["label"]: tid for tid, p in reliable.items()}
-        positives = set()
-        for group in instantaneous_groups:
-            ids = sorted(label_to_id[label] for label in group["members"] if label in label_to_id)
-            positives.update(combinations(ids, 2))
-        for pair in set(self.pairs) | positives:
-            a, b = pair
-            entry = self.pairs.get(pair)
-            if entry is not None and timestamp - entry["last_positive"] > GP_GROUP_HOLD_SECONDS + 1e-9:
-                self.pairs.pop(pair, None)
-                entry = None
-            if a not in live_ids or b not in live_ids:
-                self.pairs.pop(pair, None)
-                continue
-            pa, pb = reliable.get(a), reliable.get(b)
-            evidence = "unknown"
-            if pair in positives:
-                evidence = "positive"
-            elif pa is not None and pb is not None:
-                observable = all(p["projection_status"] == "valid" and
-                                 p.get("group_status") not in {"unassigned", "orientation_unknown", "position_unknown"}
-                                 for p in (pa, pb))
-                if observable:
-                    evidence = "negative"
-            if evidence == "positive":
-                if entry is None:
-                    entry = {"first_positive": timestamp, "positive_hits": 0,
-                             "last_positive": timestamp, "active": False, "last_evidence": None}
-                    self.pairs[pair] = entry
-                if entry["last_evidence"] != "positive" and not entry["active"]:
-                    entry.update(first_positive=timestamp, positive_hits=0)
-                entry["positive_hits"] += 1
-                entry["last_positive"] = timestamp
-                if (entry["positive_hits"] >= GP_GROUP_MIN_OBSERVATIONS and
-                        timestamp - entry["first_positive"] >= GP_GROUP_JOIN_SECONDS - 1e-9):
-                    entry["active"] = True
-            elif entry is not None and not entry["active"]:
-                self.pairs.pop(pair, None)
-                continue
-            if entry is not None:
-                entry["last_evidence"] = evidence
-        edges = {pair: value for pair, value in self.pairs.items() if value["active"]}
-        adjacency = {}
-        for a, b in edges:
-            adjacency.setdefault(a, set()).add(b)
-            adjacency.setdefault(b, set()).add(a)
-        components = []
-        visited = set()
-        for start in sorted(adjacency):
-            if start in visited:
-                continue
-            stack, component = [start], set()
-            while stack:
-                node = stack.pop()
-                if node in component:
-                    continue
-                component.add(node)
-                stack.extend(adjacency[node] - component)
-            visited |= component
-            components.append(component)
-        # Identity memory is separate from the existing pair/membership hold.
-        # Briefly missing groups are remembered but are not emitted as active groups.
-        previous_ids = sorted(gid for gid in self.previous_groups
-                              if timestamp - self.group_last_seen[gid]
-                              <= GP_GROUP_ID_HOLD_SECONDS + 1e-9)
-        assignments = {}
-        if components and previous_ids:
-            shared = np.array([[len(members & self.previous_groups[gid])
-                                for gid in previous_ids] for members in components])
-            jaccard = np.array([[len(members & self.previous_groups[gid]) /
-                                 len(members | self.previous_groups[gid]) for gid in previous_ids]
-                                for members in components])
-            # A continuing core of two tracks keeps the ID when others join/leave.
-            # Prefer more shared members, then Jaccard similarity; forbid zero/one-track matches.
-            score = np.where(shared >= 2, shared + jaccard, 0.0)
-            rows, cols = linear_sum_assignment(-score)
-            for row, col in zip(rows, cols):
-                if score[row, col] > 0:
-                    assignments[int(row)] = previous_ids[col]
-        groups = []
-        next_previous = {gid: self.previous_groups[gid] for gid in previous_ids}
-        next_seen = {gid: self.group_last_seen[gid] for gid in previous_ids}
-        for index, members in enumerate(components):
-            gid = assignments.get(index)
-            if gid is None:
-                gid = self.next_group_id
-                self.next_group_id += 1
-            next_previous[gid] = members
-            next_seen[gid] = float(timestamp)
-            member_edges = [entry for pair, entry in edges.items() if set(pair) <= members]
-            observed = all(tid in reliable and reliable[tid]["projection_status"] == "valid" for tid in members)
-            observed &= all(entry["last_evidence"] == "positive" for entry in member_edges)
-            status = "observed" if observed else "held"
-            visible = [current[tid] for tid in sorted(members) if tid in current]
-            projected = [p for p in visible if p["projection_status"] == "valid"]
-            boxes = np.array([p["box_xyxy"] for p in visible]) if visible else None
-            box = (np.array([boxes[:, 0].min(), boxes[:, 1].min(), boxes[:, 2].max(), boxes[:, 3].max()])
-                   if boxes is not None else None)
-            groups.append({"group_id": gid, "label": f"G{gid}", "status": status,
-                           "count": len(members), "member_track_ids": sorted(members),
-                           "members": [f"T{tid}" for tid in sorted(members)],
-                           "observed_member_count": len(visible), "projected_member_count": len(projected),
-                           "box_xyxy": box, "color_rgb": gp_stable_group_color(gid),
-                           "centroid_ground_xy": np.mean([p["ground_xy"] for p in projected], axis=0)
-                           if len(projected) == len(members) else None,
-                           "evidence_age_s": max(timestamp - entry["last_positive"] for entry in member_edges)})
-        self.previous_groups = next_previous
-        self.group_last_seen = next_seen
-        membership = {tid: group for group in groups for tid in group["member_track_ids"]}
-        pending = {tid for pair, entry in self.pairs.items() if not entry["active"] for tid in pair}
-        uncertain_ids = {tid for pair, entry in edges.items() if entry["last_evidence"] != "positive" for tid in pair}
-        for person in detections + lost:
-            tid = person.get("track_id")
-            group = membership.get(tid)
-            person["temporal_group_id"] = None if group is None else group["group_id"]
-            if group is not None:
-                person.update(membership_status=group["status"], group_evidence_age_s=group["evidence_age_s"],
-                              temporal_color_rgb=group["color_rgb"])
-            elif tid in pending:
-                person["membership_status"] = "pending"
-            elif (not person.get("observed", False) or person.get("projection_status") != "valid"
-                  or person.get("tracking_status") != "confirmed" or tid in uncertain_ids
-                  or person.get("group_status") in {"unassigned", "orientation_unknown"}):
-                person["membership_status"] = "unknown"
-            else:
-                person["membership_status"] = "no_current_group"
-        return groups
+from grouping import GPGroupMemory
 
 class GPOneEuro:
     def __init__(self, minimum_cutoff, beta=0.):
