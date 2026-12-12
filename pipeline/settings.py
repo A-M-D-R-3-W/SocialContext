@@ -80,3 +80,9 @@ GP_BODY_REPO_COMMIT = '362f999e22bd50a4e73aca882b58c13f8a96a13c'
 GP_BODY_HF_REVISION = '8ed0d81'
 GP_BODY_WEIGHTS_FILENAME = 'coco_s_1024_e500_t010_w005_best.pt'
 GP_BODY_WEIGHTS_SHA256 = 'bc6d63ee0f685a888e5ff94a84d8244ce23a817223010e100459137bacae3e27'
+
+GP_SCENE_MODEL_NAME = "resnet18"  # Torchvision architecture name.
+GP_SCENE_RESIZE_SIZE = 256  # Resize shorter edge, preserving aspect ratio.
+GP_SCENE_INPUT_SIZE = 224   # Center crop size, as in evaluation_transform.
+GP_SCENE_MEAN = (0.485, 0.456, 0.406)
+GP_SCENE_STD = (0.229, 0.224, 0.225)

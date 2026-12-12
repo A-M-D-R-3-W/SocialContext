@@ -395,47 +395,18 @@ if (
 
 """### 3.6 Scene classifier"""
 
-from torchvision import models as gp_scene_models, transforms as gp_scene_transforms
-from PIL import Image
-
-# Scene classifier: edit these to match your trained model.
-GP_SCENE_MODEL_PATH = Path("models/resnet18_scene_classifier.pth")
-GP_SCENE_MODEL_NAME = "resnet18"  # Torchvision architecture name; filename goes above.
-GP_SCENE_RESIZE_SIZE = 256  # Resize shorter edge, preserving aspect ratio.
-GP_SCENE_INPUT_SIZE = 224   # Center crop size, as in evaluation_transform.
-GP_SCENE_MEAN = (0.485, 0.456, 0.406)
-GP_SCENE_STD = (0.229, 0.224, 0.225)
-
-# This checkpoint includes the trained weights and class labels in output order.
-gp_scene_checkpoint = torch.load(GP_SCENE_MODEL_PATH, map_location="cpu", weights_only=True)
-GP_SCENE_CLASSES = gp_scene_checkpoint["class_names"]
-
-gp_scene_device = gp_device
-gp_scene_model = gp_scene_models.get_model(
-    GP_SCENE_MODEL_NAME, weights=None, num_classes=len(GP_SCENE_CLASSES)
+from scene_classifier import GPSceneClassifier
+from settings import (
+    GP_SCENE_MODEL_NAME,
+    GP_SCENE_RESIZE_SIZE,
+    GP_SCENE_INPUT_SIZE,
+    GP_SCENE_MEAN,
+    GP_SCENE_STD,
 )
-gp_scene_model.load_state_dict(gp_scene_checkpoint["model_state_dict"])
-gp_scene_model = gp_scene_model.to(gp_scene_device).eval()
-del gp_scene_checkpoint
 
-# Match SceneClassifier.ipynb's validation/test preprocessing (no random augmentation).
-gp_scene_transform = gp_scene_transforms.Compose([
-    gp_scene_transforms.Resize(GP_SCENE_RESIZE_SIZE),
-    gp_scene_transforms.CenterCrop(GP_SCENE_INPUT_SIZE),
-    gp_scene_transforms.ToTensor(),
-    gp_scene_transforms.Normalize(GP_SCENE_MEAN, GP_SCENE_STD),
-])
-
-@torch.inference_mode()
-def gp_classify_scene(frame_bgr):
-    frame_rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
-    inputs = gp_scene_transform(Image.fromarray(frame_rgb)).unsqueeze(0).to(gp_scene_device)
-    logits = gp_scene_model(inputs)
-    probabilities = torch.softmax(logits, dim=1)
-    confidence, class_id = probabilities[0].max(dim=0)
-    class_id = int(class_id.item())
-    return {"class_id": class_id, "label": GP_SCENE_CLASSES[class_id],
-            "confidence": float(confidence.item())}
+GP_SCENE_MODEL_PATH = Path("models/resnet18_scene_classifier.pth")
+gp_scene_classifier = GPSceneClassifier(gp_device, GP_SCENE_MODEL_PATH)
+GP_SCENE_CLASSES = gp_scene_classifier.classes
 
 """## 4. Geometry and groups
 
@@ -826,7 +797,7 @@ def gp_run_video():
 
                 timestamp = frame_index / fps
                 bgr = gp_resize_video_frame(frame)
-                scene = gp_classify_scene(frame)
+                scene = gp_scene_classifier.predict(frame)
                 del frame
                 state["partial_prediction"] = None
                 pipeline_error = None
