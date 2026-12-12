@@ -344,10 +344,12 @@ from settings import (
 )
 from settings import GP_BODY_YAW_OFFSET_DEG
 from settings import GP_BODY_TIMEOUT_SECONDS
-GP_BODY_REPO_COMMIT = '362f999e22bd50a4e73aca882b58c13f8a96a13c'
-GP_BODY_HF_REVISION = '8ed0d81'
-GP_BODY_WEIGHTS_FILENAME = 'coco_s_1024_e500_t010_w005_best.pt'
-GP_BODY_WEIGHTS_SHA256 = 'bc6d63ee0f685a888e5ff94a84d8244ce23a817223010e100459137bacae3e27'
+from settings import (
+    GP_BODY_REPO_COMMIT,
+    GP_BODY_HF_REVISION,
+    GP_BODY_WEIGHTS_FILENAME,
+    GP_BODY_WEIGHTS_SHA256,
+)
 GP_BODY_CACHE = GP_CACHE_ROOT / "jointbdoe"
 
 from settings import GP_PERSONAL_SPACE_K
@@ -521,47 +523,7 @@ from body_orientation_worker_source import GP_BODY_WORKER_SOURCE
 
 """### 5.2 Worker setup"""
 
-from body_orientation_worker import GPBodyOrientationWorker
-
-
-def gp_setup_body_orientation():
-    if not GP_BODY_ENABLED:
-        return None
-
-    from huggingface_hub import hf_hub_download
-
-    if (GP_BODY_IMGSZ < 128 or not 0 <= GP_BODY_CONF <= 1
-            or not 0 <= GP_BODY_NMS_IOU <= 1 or not 0 <= GP_BODY_MATCH_IOU <= 1
-            or GP_BODY_MATCH_MARGIN < 0 or GP_BODY_MAX_DETECTIONS < 1
-            or GP_BODY_ARROW_HEIGHT_FRACTION <= 0 or not 0 <= GP_BODY_CONE_WIDTH_DEG <= 180):
-        raise ValueError("Invalid GP_BODY_* settings.")
-
-    repo = GP_BODY_CACHE / ("source_" + GP_BODY_REPO_COMMIT[:10])
-    if not (repo / "models/yolo.py").is_file():
-        repo.mkdir(parents=True, exist_ok=True)
-        subprocess.check_call(["git", "init", "-q", str(repo)])
-        subprocess.check_call([
-            "git", "-C", str(repo), "fetch", "-q", "--depth", "1",
-            "https://github.com/hnuzhy/JointBDOE.git", GP_BODY_REPO_COMMIT,
-        ])
-        subprocess.check_call(["git", "-C", str(repo), "checkout", "-q", "--detach", "FETCH_HEAD"])
-    commit = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
-    if commit != GP_BODY_REPO_COMMIT:
-        raise RuntimeError("JointBDOE cache does not match the pinned source revision.")
-
-    weights = Path(hf_hub_download(
-        repo_id="HoyerChou/JointBDOE", filename=GP_BODY_WEIGHTS_FILENAME, revision=GP_BODY_HF_REVISION,
-    ))
-    with weights.open("rb") as source:
-        checksum = hashlib.sha256()
-        for chunk in iter(lambda: source.read(1024 * 1024), b""):
-            checksum.update(chunk)
-        digest = checksum.hexdigest()
-    if digest != GP_BODY_WEIGHTS_SHA256:
-        raise RuntimeError("JointBDOE checkpoint SHA256 mismatch; refusing to load it.")
-    script = GP_BODY_CACHE / "gp_jointbdoe_worker.py"
-    script.write_text(GP_BODY_WORKER_SOURCE, encoding="utf-8")
-    return GPBodyOrientationWorker(repo, weights, script, device=GP_DEVICE, half=GP_BODY_HALF)
+from body_orientation_worker import gp_setup_body_orientation
 
 """### 5.3 Match detections"""
 
@@ -589,7 +551,7 @@ gp_worker_running = gp_existing_worker is not None and gp_existing_worker.proces
 if gp_body_config != globals().get("gp_loaded_body_config") or (GP_BODY_ENABLED and not gp_worker_running):
     if gp_existing_worker is not None:
         gp_existing_worker.close()
-    gp_body_worker = gp_setup_body_orientation()
+    gp_body_worker = gp_setup_body_orientation(GP_BODY_CACHE, device=GP_DEVICE, half=GP_BODY_HALF)
     gp_loaded_body_config = gp_body_config
 
 """### 7.2 Tracking and filters
