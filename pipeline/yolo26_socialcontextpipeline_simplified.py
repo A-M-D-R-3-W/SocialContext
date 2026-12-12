@@ -130,7 +130,6 @@ from settings import (
 import matplotlib.pyplot as plt
 import numpy as np
 import torch
-from ultralytics import YOLO
 
 if GP_DEVICE == "auto":
     GP_DEVICE = "cpu"
@@ -337,12 +336,16 @@ if (
 else:
     gp_da3_model = gp_da3_model.to(gp_device).eval()
 
+from person_detection import GPPersonDetector
+
 if (
-    "gp_pose_model" not in globals()
+    "gp_person_detector" not in globals()
     or globals().get("gp_loaded_pose_weights") != GP_POSE_WEIGHTS
 ):
-    gp_pose_model = YOLO(GP_POSE_WEIGHTS)
+    gp_person_detector = GPPersonDetector(gp_device, GP_POSE_WEIGHTS)
     gp_loaded_pose_weights = GP_POSE_WEIGHTS
+else:
+    gp_person_detector.device = gp_device
 
 """### 3.6 Scene classifier"""
 
@@ -399,36 +402,6 @@ def gp_predict_da3(rgb, ground_interior):
 from geometry import gp_fit_plane, gp_plane_axes
 
 """### 4.2 Person detection and projection"""
-
-def gp_detect_all_people(bgr, frame_index):
-    result = gp_pose_model.predict(source=bgr, imgsz=960, conf=GP_PERSON_CONF, device=gp_device, verbose=False)[0]
-    if result.boxes is None:
-        return []
-    boxes = result.boxes.xyxy.cpu().numpy()
-    scores = result.boxes.conf.cpu().numpy()
-    has_keypoints = (result.keypoints is not None and result.keypoints.conf is not None)
-    xy = result.keypoints.xy.cpu().numpy() if has_keypoints else None
-    conf = result.keypoints.conf.cpu().numpy() if has_keypoints else None
-    detections = []
-    for i, (box, score) in enumerate(zip(boxes, scores)):
-        available = has_keypoints and i < len(xy) and xy.shape[1] >= 17
-        detection_id = f"D{frame_index}_{i + 1}"
-        detections.append({
-            "detection_index": i, "detection_id": detection_id, "label": detection_id,
-            "track_id": None, "tracking_status": "unassigned", "observed": True,
-            "box_xyxy": box.copy(), "detection_confidence": float(score),
-            "keypoints_available": bool(available),
-            "keypoints_xy": xy[i].copy() if available else None,
-            "keypoints_confidence": conf[i].copy() if available else None,
-            "ankle_confidence": conf[i, [15, 16]].copy() if available else None,
-            "projection_status": "unavailable", "projection_reason": "not_processed",
-            "projection_reasons": [], "anchor_method": GP_PERSON_ANCHOR, "anchor_uv": None,
-            "camera_xyz": None, "ground_xy": None, "height_relative": None,
-            "bubble_radius_relative": None, "group_id": None, "group_status": "position_unknown",
-            "color_rgb": GP_UNPROJECTED_COLOR,
-        })
-    return detections
-
 
 from person_geometry import gp_project_detections, gp_assign_bubbles
 
@@ -575,7 +548,7 @@ def gp_process_frame(bgr, timestamp_s, frame_index, state):
     height, width = image_hw
     result = gp_empty_view(frame_index, timestamp_s, image_hw)
     state["partial_prediction"] = result
-    detections = gp_detect_all_people(bgr, frame_index)
+    detections = gp_person_detector.detect(bgr, frame_index)
     lost, live_ids = state["tracker"].update(detections, bgr, timestamp_s)
     result.update(
         people=detections, lost_tracks=lost, detected_people_count=len(detections),
