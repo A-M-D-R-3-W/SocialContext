@@ -1,6 +1,6 @@
 import numpy as np
 
-from settings import GP_PLANE_TOLERANCE, GP_MAX_RANGE, GP_BODY_YAW_OFFSET_DEG
+from ..settings import GP_PLANE_TOLERANCE, GP_MAX_RANGE, GP_BODY_YAW_OFFSET_DEG
 
 
 def gp_plane_axes(normal):

@@ -3,8 +3,8 @@
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
-from geometry import gp_box_iou_matrix, gp_body_direction
-from settings import (
+from .geometry import gp_box_iou_matrix, gp_body_direction
+from ..settings import (
     GP_BODY_ARROW_HEIGHT_FRACTION,
     GP_BODY_CONF,
     GP_BODY_ENABLED,

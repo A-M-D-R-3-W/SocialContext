@@ -28,6 +28,9 @@ powershell -ExecutionPolicy Bypass -File .\pipeline\setup.ps1 -Device cpu
 This processes ten frames of the included sample video. Remove `--max-frames 10`
 to process the whole video.
 
+From the `pipeline/` directory, you can also run
+`.\.venv\Scripts\python.exe -m social_context --max-frames 10`.
+
 For the CPU environment:
 
 ```powershell
@@ -48,8 +51,8 @@ annotated video and prediction files.
 
 ## Pipeline settings
 
-Edit `pipeline/settings.py` for video selection, output flags, and model paths.
-Grouping thresholds and colors remain in `pipeline/grouping.py`.
+Edit `pipeline/social_context/settings.py` for video selection, output flags, and model paths.
+Grouping thresholds and colors remain in `pipeline/social_context/analysis/grouping.py`.
 Bundled model weights are stored in `pipeline/models/`.
 JointBDOE attribution and license are in [models/JointBDOE-NOTICE.md](models/JointBDOE-NOTICE.md).
 

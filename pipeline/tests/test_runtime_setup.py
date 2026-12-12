@@ -14,11 +14,11 @@ from unittest.mock import Mock, patch
 PIPELINE_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PIPELINE_DIR))
 
-import runtime_setup
-import settings
-import yolo26_socialcontextpipeline_simplified as entry
-from runtime_setup import GPCommandLineOptions
-from video_runner import GPVideoRunOptions
+from social_context.runtime import runtime_setup
+from social_context import settings
+from social_context import cli as entry
+from social_context.runtime.runtime_setup import GPCommandLineOptions
+from social_context.runtime.video_runner import GPVideoRunOptions
 
 
 class StubDevice:
@@ -168,23 +168,32 @@ class RuntimeSetupTests(unittest.TestCase):
             "cwd = os.getcwd(); environment = dict(os.environ); "
             "sys.argv = ['import-check', '--unknown']; "
             "import yolo26_socialcontextpipeline_simplified as entry; "
+            "from social_context.cli import main; "
+            "assert entry.main is main; "
             "assert callable(entry.main); "
             "assert os.getcwd() == cwd and dict(os.environ) == environment; "
             "assert not any(name in sys.modules for name in "
-            "('torch', 'numpy', 'cv2', 'ultralytics', 'matplotlib', 'depth_estimation'))"
+            "('torch', 'numpy', 'cv2', 'ultralytics', 'matplotlib', 'social_context.inference.depth_estimation'))"
         )
         imported = subprocess.run(
             [sys.executable, "-B", "-S", "-c", code], capture_output=True, text=True,
         )
         self.assertEqual(imported.returncode, 0, imported.stderr)
         self.assertEqual(imported.stdout, "")
-        help_result = subprocess.run(
-            [sys.executable, "-B", "-S", str(PIPELINE_DIR / Path(entry.__file__).name), "--help"],
-            capture_output=True,
-            text=True,
-        )
-        self.assertEqual(help_result.returncode, 0, help_result.stderr)
-        self.assertIn("--max-frames", help_result.stdout)
+        commands = [
+            [str(PIPELINE_DIR / "yolo26_socialcontextpipeline_simplified.py")],
+            ["-m", "social_context"],
+        ]
+        for command in commands:
+            with self.subTest(command=command):
+                help_result = subprocess.run(
+                    [sys.executable, "-B", "-S", *command, "--help"],
+                    cwd=PIPELINE_DIR,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(help_result.returncode, 0, help_result.stderr)
+                self.assertIn("--max-frames", help_result.stdout)
 
 
 class EntryPointTests(unittest.TestCase):
@@ -221,21 +230,22 @@ class EntryPointTests(unittest.TestCase):
         self.report = Mock()
         self.prepare_video = Mock()
         modules = {
-            "ground_segmentation": SimpleNamespace(GPGroundSegmenter=Mock(return_value=self.ground)),
-            "depth_estimation": SimpleNamespace(GPDepthEstimator=Mock(return_value=self.depth)),
-            "person_detection": SimpleNamespace(GPPersonDetector=Mock(return_value=self.person)),
-            "scene_classifier": SimpleNamespace(GPSceneClassifier=Mock(return_value=self.scene)),
-            "body_orientation_worker": SimpleNamespace(gp_setup_body_orientation=self.setup_worker),
-            "model_sources": SimpleNamespace(gp_prepare_da3_source=self.prepare_source),
-            "frame_processing": SimpleNamespace(GPFrameProcessor=self.make_frame_processor),
-            "video_runner": SimpleNamespace(
+            "inference.ground_segmentation": SimpleNamespace(GPGroundSegmenter=Mock(return_value=self.ground)),
+            "inference.depth_estimation": SimpleNamespace(GPDepthEstimator=Mock(return_value=self.depth)),
+            "inference.person_detection": SimpleNamespace(GPPersonDetector=Mock(return_value=self.person)),
+            "inference.scene_classifier": SimpleNamespace(GPSceneClassifier=Mock(return_value=self.scene)),
+            "inference.body_orientation_worker": SimpleNamespace(gp_setup_body_orientation=self.setup_worker),
+            "runtime.model_sources": SimpleNamespace(gp_prepare_da3_source=self.prepare_source),
+            "runtime.frame_processing": SimpleNamespace(GPFrameProcessor=self.make_frame_processor),
+            "runtime.video_runner": SimpleNamespace(
                 GPVideoRunOptions=GPVideoRunOptions, GPVideoRunner=self.make_runner,
             ),
-            "video_io": SimpleNamespace(gp_probe_video=Mock(return_value={"path": "input.mp4"})),
-            "run_results": SimpleNamespace(
+            "runtime.video_io": SimpleNamespace(gp_probe_video=Mock(return_value={"path": "input.mp4"})),
+            "outputs.run_results": SimpleNamespace(
                 gp_report_video_run=self.report, gp_prepare_browser_video=self.prepare_video,
             ),
         }
+        modules = {f"social_context.{name}": module for name, module in modules.items()}
         self.patches.enter_context(patch.dict(sys.modules, modules))
 
     def test_main_passes_explicit_dependencies_and_runtime_settings(self) -> None:
@@ -273,7 +283,7 @@ class EntryPointTests(unittest.TestCase):
         real_import = builtins.__import__
 
         def check_order(name, *args, **kwargs):
-            if name == "depth_estimation":
+            if name == "inference.depth_estimation":
                 self.assertTrue(self.prepare_source.called)
             return real_import(name, *args, **kwargs)
 

@@ -2,7 +2,7 @@
 
 from ultralytics import YOLO
 
-from settings import GP_PERSON_CONF, GP_PERSON_ANCHOR, GP_UNPROJECTED_COLOR
+from ..settings import GP_PERSON_CONF, GP_PERSON_ANCHOR, GP_UNPROJECTED_COLOR
 
 
 class GPPersonDetector:

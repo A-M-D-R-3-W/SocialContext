@@ -1,7 +1,7 @@
 import numpy as np
 
-from geometry import gp_plane_axes, gp_intersect_plane, gp_body_direction
-from settings import (
+from .geometry import gp_plane_axes, gp_intersect_plane, gp_body_direction
+from ..settings import (
     GP_ANCHOR_BETA,
     GP_ANCHOR_MIN_CUTOFF,
     GP_BOX_BETA,

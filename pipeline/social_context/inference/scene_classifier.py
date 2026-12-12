@@ -5,7 +5,7 @@ import torch
 from torchvision import models as gp_scene_models, transforms as gp_scene_transforms
 from PIL import Image
 
-from settings import (
+from ..settings import (
     GP_SCENE_MODEL_NAME,
     GP_SCENE_RESIZE_SIZE,
     GP_SCENE_INPUT_SIZE,

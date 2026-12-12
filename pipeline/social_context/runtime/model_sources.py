@@ -3,7 +3,7 @@
 import subprocess
 import sys
 
-from settings import GP_DA3_COMMIT
+from ..settings import GP_DA3_COMMIT
 
 
 def gp_prepare_da3_source(cache_root):

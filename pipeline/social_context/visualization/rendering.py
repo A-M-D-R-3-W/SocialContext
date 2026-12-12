@@ -3,15 +3,15 @@
 import cv2
 import numpy as np
 
-from drawing import color_mask, gp_video_text, gp_dashed_box
-from geometry import gp_plane_axes
-from grouping import (
+from .drawing import color_mask, gp_video_text, gp_dashed_box
+from ..analysis.geometry import gp_plane_axes
+from ..analysis.grouping import (
     GP_INDIVIDUAL_COLOR,
     GP_ORIENTATION_REJECTED_COLOR,
     GP_ORIENTATION_UNKNOWN_COLOR,
     gp_stable_group_color,
 )
-from settings import (
+from ..settings import (
     GP_BODY_ARROW_COLOR,
     GP_BODY_CONE_WIDTH_DEG,
     GP_DRAW_BUBBLES,

@@ -12,8 +12,8 @@ from threading import Thread
 
 import numpy as np
 
-from body_orientation_worker_source import GP_BODY_WORKER_SOURCE
-from settings import (
+from .body_orientation_worker_source import GP_BODY_WORKER_SOURCE
+from ..settings import (
     GP_BODY_CONF,
     GP_BODY_IMGSZ,
     GP_BODY_NMS_IOU,

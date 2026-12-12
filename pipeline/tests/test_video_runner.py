@@ -16,12 +16,12 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import grouping
-import settings
-import video_runner
-from frame_processing import gp_empty_view
-from prediction_exports import GP_FRAME_FIELDS
-from video_runner import GPVideoRunner, GPVideoRunOptions, gp_validate_video_settings
+from social_context.analysis import grouping
+from social_context import settings
+from social_context.runtime import video_runner
+from social_context.runtime.frame_processing import gp_empty_view
+from social_context.outputs.prediction_exports import GP_FRAME_FIELDS
+from social_context.runtime.video_runner import GPVideoRunner, GPVideoRunOptions, gp_validate_video_settings
 
 
 class VideoRunnerTests(unittest.TestCase):

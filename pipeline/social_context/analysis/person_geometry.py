@@ -2,8 +2,8 @@
 
 import numpy as np
 
-from geometry import gp_plane_axes, gp_intersect_plane
-from settings import (
+from .geometry import gp_plane_axes, gp_intersect_plane
+from ..settings import (
     GP_ANKLE_CONF,
     GP_HEIGHT_MAD_LIMIT,
     GP_HEIGHT_MIN_BOX_PX,

@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from settings import GP_TRACK_LOST_SECONDS, GP_TRACK_GMC_METHOD, GP_PERSON_CONF
+from ..settings import GP_TRACK_LOST_SECONDS, GP_TRACK_GMC_METHOD, GP_PERSON_CONF
 
 
 class GPTrackerDetections:

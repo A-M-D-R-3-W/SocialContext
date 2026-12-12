@@ -7,13 +7,13 @@ from io import StringIO
 import cv2
 import numpy as np
 
-from body_orientation import gp_assign_body_orientation
-from geometry import gp_fit_plane, gp_plane_axes
-from grouping import GPGroupMemory, gp_assign_groups
-from person_geometry import gp_project_detections, gp_assign_bubbles
-from stabilization import GPStabilizer
-from tracking import GPVideoTracker
-from settings import (
+from ..analysis.body_orientation import gp_assign_body_orientation
+from ..analysis.geometry import gp_fit_plane, gp_plane_axes
+from ..analysis.grouping import GPGroupMemory, gp_assign_groups
+from ..analysis.person_geometry import gp_project_detections, gp_assign_bubbles
+from ..analysis.stabilization import GPStabilizer
+from ..analysis.tracking import GPVideoTracker
+from ..settings import (
     GP_BODY_ENABLED,
     GP_DA3_FLOOR_MEDIAN_Z,
     GP_MAX_IMAGE_SIDE,

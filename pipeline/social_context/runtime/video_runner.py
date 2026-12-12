@@ -19,14 +19,14 @@ import cv2
 import numpy as np
 import torch
 
-from frame_processing import gp_empty_view, gp_new_video_state, gp_resize_video_frame
-from prediction_exports import GP_FRAME_FIELDS, gp_frame_summary, gp_json_safe
-from rendering import gp_render_video_frame
-from video_io import gp_probe_video
+from .frame_processing import gp_empty_view, gp_new_video_state, gp_resize_video_frame
+from ..outputs.prediction_exports import GP_FRAME_FIELDS, gp_frame_summary, gp_json_safe
+from ..visualization.rendering import gp_render_video_frame
+from .video_io import gp_probe_video
 
 if TYPE_CHECKING:
-    from frame_processing import GPFrameProcessor
-    from scene_classifier import GPSceneClassifier
+    from .frame_processing import GPFrameProcessor
+    from ..inference.scene_classifier import GPSceneClassifier
 
 
 VideoRun = dict[str, Any]

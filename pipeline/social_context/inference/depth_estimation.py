@@ -5,7 +5,7 @@ import numpy as np
 import torch
 from depth_anything_3.api import DepthAnything3
 
-from settings import GP_DA3_PROCESS_RES, GP_DA3_FLOOR_MEDIAN_Z
+from ..settings import GP_DA3_PROCESS_RES, GP_DA3_FLOOR_MEDIAN_Z
 
 
 class GPLocalDepthAnything3(DepthAnything3):
