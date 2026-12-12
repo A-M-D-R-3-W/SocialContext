@@ -227,33 +227,7 @@ gp_source_path = str(gp_da3_root / "src")
 if gp_source_path not in sys.path:
     sys.path.insert(0, gp_source_path)
 
-from depth_anything_3.api import DepthAnything3
-
-
-class GPLocalDepthAnything3(DepthAnything3):
-    """Use FP32 on CPU; preserve the pinned DA3 GPU precision policy."""
-
-    @torch.inference_mode()
-    def forward(
-        self,
-        image: torch.Tensor,
-        extrinsics: torch.Tensor | None = None,
-        intrinsics: torch.Tensor | None = None,
-        export_feat_layers: list[int] | None = None,
-        infer_gs: bool = False,
-        use_ray_pose: bool = False,
-        ref_view_strategy: str = "saddle_balanced",
-    ) -> dict[str, torch.Tensor]:
-        # The upstream forward method queries CUDA even when its input is on CPU.
-        if image.device.type == "cpu":
-            return self.model(
-                image, extrinsics, intrinsics, export_feat_layers,
-                infer_gs, use_ray_pose, ref_view_strategy,
-            )
-        return super().forward(
-            image, extrinsics, intrinsics, export_feat_layers,
-            infer_gs, use_ray_pose, ref_view_strategy,
-        )
+from depth_estimation import GPDepthEstimator
 
 
 """### 3.4 Model settings"""
@@ -262,8 +236,7 @@ from settings import GP_GRID_SPACING
 from settings import GP_PLANE_TOLERANCE, GP_MAX_RANGE
 GP_MAX_IMAGE_SIDE = 1024
 GP_DA3_WEIGHTS = "depth-anything/DA3-SMALL"
-GP_DA3_PROCESS_RES = 504
-GP_DA3_FLOOR_MEDIAN_Z = 5.0
+from settings import GP_DA3_PROCESS_RES, GP_DA3_FLOOR_MEDIAN_Z
 
 GP_POSE_WEIGHTS = "yolo26s-pose.pt"
 from settings import GP_PERSON_CONF
@@ -328,13 +301,13 @@ if not np.isfinite(GP_PERSONAL_SPACE_K) or GP_PERSONAL_SPACE_K <= 0:
 """### 3.5 Load depth and pose models"""
 
 if (
-    "gp_da3_model" not in globals()
+    "gp_depth_estimator" not in globals()
     or globals().get("gp_loaded_da3_weights") != GP_DA3_WEIGHTS
 ):
-    gp_da3_model = GPLocalDepthAnything3.from_pretrained(GP_DA3_WEIGHTS).to(gp_device).eval()
+    gp_depth_estimator = GPDepthEstimator(gp_device, GP_DA3_WEIGHTS)
     gp_loaded_da3_weights = GP_DA3_WEIGHTS
 else:
-    gp_da3_model = gp_da3_model.to(gp_device).eval()
+    gp_depth_estimator.model = gp_depth_estimator.model.to(gp_device).eval()
 
 from person_detection import GPPersonDetector
 
@@ -366,38 +339,6 @@ GP_SCENE_CLASSES = gp_scene_classifier.classes
 
 ### 4.1 Depth and ground plane
 """
-
-def gp_predict_da3(rgb, ground_interior):
-    h, w = rgb.shape[:2]
-    with torch.inference_mode():
-        prediction = gp_da3_model.inference(
-            [rgb],
-            process_res=GP_DA3_PROCESS_RES,
-            process_res_method="upper_bound_resize",
-            use_ray_pose=False,
-            export_dir=None,
-        )
-
-    raw_depth = np.asarray(prediction.depth[0], dtype=np.float32)
-    ph, pw = raw_depth.shape
-    processed_K = np.asarray(prediction.intrinsics[0], dtype=np.float64)
-    if processed_K.shape != (3, 3):
-        raise ValueError("Invalid predicted intrinsics shape.")
-
-    K = np.diag([w / pw, h / ph, 1.0]) @ processed_K
-    raw_depth = cv2.resize(raw_depth, (w, h), interpolation=cv2.INTER_LINEAR)
-    del prediction
-
-    if not np.isfinite(K).all() or abs(np.linalg.det(K)) < 1e-8:
-        raise ValueError("Invalid predicted camera intrinsics.")
-
-    reference = ground_interior & np.isfinite(raw_depth) & (raw_depth > 0)
-    if reference.sum() < 100:
-        raise ValueError("Too few valid visible-ground pixels.")
-
-    depth_scale = GP_DA3_FLOOR_MEDIAN_Z / float(np.median(raw_depth[reference]))
-    return raw_depth * depth_scale, K, depth_scale
-
 
 from geometry import gp_fit_plane, gp_plane_axes
 
@@ -568,7 +509,7 @@ def gp_process_frame(bgr, timestamp_s, frame_index, state):
 
         stage = "depth"
         with redirect_stdout(StringIO()):
-            depth, intrinsics, depth_scale = gp_predict_da3(rgb, interior)
+            depth, intrinsics, depth_scale = gp_depth_estimator.predict(rgb, interior)
 
         stage = "plane_geometry"
         rows, cols = np.indices((height, width))

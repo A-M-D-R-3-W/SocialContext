@@ -86,3 +86,6 @@ GP_SCENE_RESIZE_SIZE = 256  # Resize shorter edge, preserving aspect ratio.
 GP_SCENE_INPUT_SIZE = 224   # Center crop size, as in evaluation_transform.
 GP_SCENE_MEAN = (0.485, 0.456, 0.406)
 GP_SCENE_STD = (0.229, 0.224, 0.225)
+
+GP_DA3_PROCESS_RES = 504
+GP_DA3_FLOOR_MEDIAN_Z = 5.0
