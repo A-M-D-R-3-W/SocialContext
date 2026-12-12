@@ -45,3 +45,12 @@ environment with `--device cpu` too.
 
 Results are saved in a new folder under `pipeline/video_outputs/`, including the
 annotated video and prediction files.
+
+## Test video execution
+
+```powershell
+.\pipeline\.venv\Scripts\python.exe -m unittest discover -s .\pipeline\tests -v
+```
+
+These tests cover frame selection, output records, interruption, and failure
+cleanup without loading inference models.
