@@ -248,7 +248,6 @@ if GP_PREVIEW_GROUND:
 ### 3.1 Imports
 """
 
-import atexit
 import hashlib
 import importlib.metadata
 import json
@@ -327,10 +326,12 @@ from settings import (
 )
 
 from settings import GP_BODY_ENABLED
-GP_BODY_IMGSZ = 1024
+from settings import GP_BODY_IMGSZ
 from settings import GP_BODY_CONF
-GP_BODY_NMS_IOU = 0.50
-GP_BODY_MAX_DETECTIONS = 300
+from settings import (
+    GP_BODY_NMS_IOU,
+    GP_BODY_MAX_DETECTIONS,
+)
 from settings import (
     GP_BODY_MATCH_IOU,
     GP_BODY_MATCH_MARGIN,
@@ -342,7 +343,7 @@ from settings import (
     GP_BODY_CONE_WIDTH_DEG,
 )
 from settings import GP_BODY_YAW_OFFSET_DEG
-GP_BODY_TIMEOUT_SECONDS = 180.0
+from settings import GP_BODY_TIMEOUT_SECONDS
 GP_BODY_REPO_COMMIT = '362f999e22bd50a4e73aca882b58c13f8a96a13c'
 GP_BODY_HF_REVISION = '8ed0d81'
 GP_BODY_WEIGHTS_FILENAME = 'coco_s_1024_e500_t010_w005_best.pt'
@@ -520,94 +521,7 @@ from body_orientation_worker_source import GP_BODY_WORKER_SOURCE
 
 """### 5.2 Worker setup"""
 
-from queue import Empty, Queue
-from threading import Thread
-
-
-class GPBodyOrientationWorker:
-    def __init__(self, repo, weights, script):
-        self._closed = False
-        self.responses = Queue()
-        command = [
-            sys.executable, "-u", str(script), "--repo", str(repo), "--weights", str(weights),
-            "--imgsz", str(GP_BODY_IMGSZ),
-            "--device", GP_DEVICE,
-        ]
-        if GP_BODY_HALF:
-            command.append("--half")
-        self.process = subprocess.Popen(
-            command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            cwd=repo, env={**os.environ, "MPLBACKEND": "Agg"},
-        )
-        self.reader = Thread(target=self._read_responses, daemon=True)
-        self.reader.start()
-        try:
-            self._receive()
-        except BaseException:
-            self.close()
-            raise
-        atexit.register(self.close)
-
-    def _read_responses(self) -> None:
-        # A blocking reader thread works with subprocess pipes on Windows and Linux.
-        try:
-            for line in self.process.stdout:
-                self.responses.put(line)
-        finally:
-            self.responses.put(b"")
-
-    def _receive(self) -> dict:
-        try:
-            line = self.responses.get(timeout=GP_BODY_TIMEOUT_SECONDS)
-        except Empty as error:
-            raise RuntimeError("JointBDOE worker timed out.") from error
-        if not line:
-            raise RuntimeError("JointBDOE worker exited without a response.")
-        response = json.loads(line)
-        if "error" in response:
-            raise RuntimeError(f"JointBDOE failed:\n{response['error']}")
-        return response
-
-    def predict(self, bgr):
-        if self.process.poll() is not None:
-            raise RuntimeError("JointBDOE worker has stopped. Restart the pipeline.")
-        image = np.ascontiguousarray(bgr, dtype=np.uint8)
-        request = {
-            "shape_hw": list(image.shape[:2]),
-            "conf": GP_BODY_CONF,
-            "nms_iou": GP_BODY_NMS_IOU,
-            "max_det": GP_BODY_MAX_DETECTIONS,
-        }
-        try:
-            stdin = self.process.stdin
-            stdin.write((json.dumps(request) + "\n").encode())
-            stdin.write(image.tobytes())
-            stdin.flush()
-            return self._receive()["detections"]
-        except BaseException:
-            self.close()
-            raise
-
-    def close(self):
-        if self._closed:
-            return
-        self._closed = True
-        process = self.process
-        with suppress(OSError):
-            process.stdin.close()
-        try:
-            process.wait(timeout=2)
-        except subprocess.TimeoutExpired:
-            process.terminate()
-            try:
-                process.wait(timeout=2)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait()
-        finally:
-            self.reader.join(timeout=2)
-            process.stdout.close()
-            atexit.unregister(self.close)
+from body_orientation_worker import GPBodyOrientationWorker
 
 
 def gp_setup_body_orientation():
@@ -647,7 +561,7 @@ def gp_setup_body_orientation():
         raise RuntimeError("JointBDOE checkpoint SHA256 mismatch; refusing to load it.")
     script = GP_BODY_CACHE / "gp_jointbdoe_worker.py"
     script.write_text(GP_BODY_WORKER_SOURCE, encoding="utf-8")
-    return GPBodyOrientationWorker(repo, weights, script)
+    return GPBodyOrientationWorker(repo, weights, script, device=GP_DEVICE, half=GP_BODY_HALF)
 
 """### 5.3 Match detections"""
 
