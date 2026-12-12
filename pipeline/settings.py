@@ -109,5 +109,6 @@ GP_PREPARE_BROWSER_VIDEO = True  # Convert to H.264.
 GP_SHOW_LAST_FRAME = False
 
 GP_DA3_WEIGHTS = "depth-anything/DA3-SMALL"
-GP_POSE_WEIGHTS = "yolo26s-pose.pt"
+GP_GROUND_WEIGHTS = "models/yolo26s-sem-ade20k.pt"
+GP_POSE_WEIGHTS = "models/yolo26s-pose.pt"
 GP_SCENE_MODEL_PATH = Path("models/resnet18_scene_classifier.pth")

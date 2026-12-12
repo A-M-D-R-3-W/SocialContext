@@ -87,7 +87,7 @@ def main(argv: Sequence[str] | None = None) -> VideoRun:
 
     device, gpu_name = gp_select_device(command_line.device)
     print(f"Using {device}: {gpu_name or 'CPU'}", flush=True)
-    ground_segmenter = GPGroundSegmenter(device, "yolo26s-sem-ade20k.pt")
+    ground_segmenter = GPGroundSegmenter(device, config.GP_GROUND_WEIGHTS)
     video_info = gp_probe_video(command_line.video_path, config.GP_FPS_OVERRIDE)
     if config.GP_PREVIEW_GROUND:
         _preview_ground(ground_segmenter, video_info["path"])
