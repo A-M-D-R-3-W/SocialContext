@@ -304,8 +304,7 @@ class GPLocalDepthAnything3(DepthAnything3):
 """### 3.4 Model settings"""
 
 GP_GRID_SPACING = 1.0
-GP_PLANE_TOLERANCE = 0.10
-GP_MAX_RANGE = 40.0
+from settings import GP_PLANE_TOLERANCE, GP_MAX_RANGE
 GP_MAX_IMAGE_SIDE = 1024
 GP_DA3_WEIGHTS = "depth-anything/DA3-SMALL"
 GP_DA3_PROCESS_RES = 504
@@ -458,64 +457,7 @@ def gp_predict_da3(rgb, ground_interior):
     return raw_depth * depth_scale, K, depth_scale
 
 
-def gp_fit_plane(points):
-    if len(points) < 100:
-        raise ValueError("Too few valid visible-ground points.")
-
-    rng = np.random.default_rng(7)
-    sample = points[rng.choice(len(points), min(6000, len(points)), replace=False)]
-    triples = sample[rng.integers(0, len(sample), size=(400, 3))]
-    normals = np.cross(
-        triples[:, 1] - triples[:, 0],
-        triples[:, 2] - triples[:, 0],
-    )
-    lengths = np.linalg.norm(normals, axis=1)
-    good = lengths > 1e-7
-    if not good.any():
-        raise ValueError("Ground points do not define a stable plane.")
-
-    normals = normals[good] / lengths[good, None]
-    offsets = -np.einsum("ij,ij->i", normals, triples[good, 0])
-    distances = np.abs(sample @ normals.T + offsets)
-    best = np.argmax((distances < GP_PLANE_TOLERANCE).sum(axis=0))
-    keep = distances[:, best] < GP_PLANE_TOLERANCE
-
-    for _ in range(3):
-        if keep.sum() < 3:
-            raise ValueError("Too few plane inliers.")
-        center = sample[keep].mean(axis=0)
-        _, _, vh = np.linalg.svd(sample[keep] - center, full_matrices=False)
-        normal = vh[-1]
-        offset = -normal @ center
-        keep = np.abs(sample @ normal + offset) < GP_PLANE_TOLERANCE
-
-    if offset > 0:
-        normal, offset = -normal, -offset
-
-    support = float(keep.mean())
-    if support < 0.40:
-        raise ValueError(f"Weak plane fit: {support:.0%} inliers.")
-    return normal, float(offset), support
-
-
-from geometry import gp_plane_axes, gp_box_iou_matrix
-
-
-def gp_intersect_plane(rays, normal, offset):
-    denominator = rays @ normal
-    distance = np.divide(
-        -offset, denominator,
-        out=np.full_like(denominator, np.nan, dtype=np.float64),
-        where=np.abs(denominator) > 1e-6,
-    )
-    points = rays * distance[..., None]
-    valid = (
-        np.isfinite(points).all(axis=-1)
-        & (distance > 0)
-        & (points[..., 2] > 0.1)
-        & (np.linalg.norm(points, axis=-1) < GP_MAX_RANGE)
-    )
-    return points, valid
+from geometry import gp_fit_plane, gp_plane_axes, gp_box_iou_matrix, gp_intersect_plane
 
 """### 4.2 Person detection and projection"""
 
