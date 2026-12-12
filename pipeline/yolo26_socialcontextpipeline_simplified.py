@@ -201,30 +201,14 @@ if GP_PREVIEW_GROUND:
 import hashlib
 import importlib.metadata
 import json
-import subprocess
-import sys
 from contextlib import suppress
 
 """### 3.3 DA3 source"""
 
-GP_DA3_COMMIT = "3d835ec1a5802d64a8b8b15f817a1ab54809bfe4"
-gp_da3_root = GP_CACHE_ROOT / ("da3_source_" + GP_DA3_COMMIT[:10])
-if not (gp_da3_root / "src/depth_anything_3/api.py").is_file():
-    gp_da3_root.mkdir(parents=True, exist_ok=True)
-    subprocess.check_call(["git", "init", "-q", str(gp_da3_root)])
-    subprocess.check_call([
-        "git", "-C", str(gp_da3_root), "fetch", "-q", "--depth", "1",
-        "https://github.com/ByteDance-Seed/Depth-Anything-3.git",
-        GP_DA3_COMMIT,
-    ])
-    subprocess.check_call([
-        "git", "-C", str(gp_da3_root),
-        "checkout", "-q", "--detach", "FETCH_HEAD",
-    ])
+from model_sources import gp_prepare_da3_source
+from settings import GP_DA3_COMMIT
 
-gp_source_path = str(gp_da3_root / "src")
-if gp_source_path not in sys.path:
-    sys.path.insert(0, gp_source_path)
+gp_da3_root = gp_prepare_da3_source(GP_CACHE_ROOT)
 
 from depth_estimation import GPDepthEstimator
 
