@@ -1,6 +1,6 @@
 ﻿# Run the pipeline locally
 
-You need Windows, Python 3.10–3.12, Git, and an NVIDIA GPU with an up-to-date driver.
+You need Windows, Python 3.10–3.12, and Git. For NVIDIA, use an up-to-date GPU driver.
 Setup and the first run need internet access.
 
 Run the commands below in **PowerShell from the repository root**.
@@ -8,10 +8,16 @@ Run the commands below in **PowerShell from the repository root**.
 ## 1. Set up once
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\pipeline\setup-nvidia.ps1
+powershell -ExecutionPolicy Bypass -File .\pipeline\setup.ps1
 ```
 
 This creates a local Python environment and installs the dependencies.
+
+For CPU only, use this instead:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\pipeline\setup.ps1 -Device cpu
+```
 
 ## 2. Run a quick test
 
@@ -21,6 +27,15 @@ This creates a local Python environment and installs the dependencies.
 
 This processes ten frames of the included sample video. Remove `--max-frames 10`
 to process the whole video.
+
+For the CPU environment:
+
+```powershell
+.\pipeline\.venv-cpu\Scripts\python.exe .\pipeline\yolo26_socialcontextpipeline_simplified.py --device cpu --max-frames 10
+```
+
+CPU processing is slower. If you already ran NVIDIA setup, you can use its
+environment with `--device cpu` too.
 
 ## Use your own video
 

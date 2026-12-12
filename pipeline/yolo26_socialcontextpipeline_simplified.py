@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Local NVIDIA runner adapted from YOLO26_SocialContextPipeline_Simplified.ipynb.
+"""Local runner adapted from YOLO26_SocialContextPipeline_Simplified.ipynb.
 
 Original file is located at
     https://colab.research.google.com/drive/1bJUjwb-lWgoBWuAhBrD1KOs0-rXXegbC
@@ -17,7 +17,7 @@ import os
 
 GP_WORKDIR = Path(__file__).resolve().parent
 gp_parser = argparse.ArgumentParser(
-    description="Run the social context pipeline locally (NVIDIA proof of concept)."
+    description="Run the social context pipeline locally on CPU or NVIDIA GPU."
 )
 gp_parser.add_argument(
     "--video", type=Path,
@@ -25,8 +25,8 @@ gp_parser.add_argument(
 )
 gp_parser.add_argument("--output", type=Path, default=GP_WORKDIR / "video_outputs")
 gp_parser.add_argument(
-    "--device", default="cuda:0",
-    help="PyTorch device, e.g. cuda:0 or cuda:1. NVIDIA only for now.",
+    "--device", default="auto",
+    help="auto (default), cpu, or an NVIDIA device such as cuda:0.",
 )
 gp_parser.add_argument("--max-frames", type=int, help="Limit processed frames for a quick functionality test.")
 gp_args = gp_parser.parse_args()
@@ -47,7 +47,7 @@ os.chdir(GP_WORKDIR)
 
 """### 1.2 Packages"""
 
-# Run setup-nvidia.ps1 once before starting the pipeline.
+# Run setup.ps1 once before starting the pipeline.
 
 """### 1.3 Video and filter settings"""
 
@@ -128,17 +128,28 @@ import numpy as np
 import torch
 from ultralytics import YOLO
 
+if GP_DEVICE == "auto":
+    GP_DEVICE = "cpu"
+    if torch.cuda.is_available():
+        GP_DEVICE = "cuda:0"
 gp_device = torch.device(GP_DEVICE)
-if gp_device.type != "cuda" or torch.version.hip is not None:
-    raise ValueError("This proof of concept supports NVIDIA CUDA devices only.")
-if not torch.cuda.is_available():
-    raise RuntimeError("CUDA is unavailable. Run setup-nvidia.ps1 and check your NVIDIA driver.")
-if gp_device.index is None:
-    gp_device = torch.device("cuda:0")
+gp_gpu_name = None
+if gp_device.type == "cuda":
+    if torch.version.hip is not None:
+        raise ValueError("AMD GPU support is not enabled yet. Use --device cpu.")
+    if not torch.cuda.is_available():
+        raise RuntimeError("CUDA is unavailable. Check your NVIDIA setup or use --device cpu.")
+    if gp_device.index is None:
+        gp_device = torch.device("cuda:0")
+    torch.cuda.set_device(gp_device)
+    gp_gpu_name = torch.cuda.get_device_name(gp_device)
+elif gp_device.type == "cpu":
+    gp_device = torch.device("cpu")
+else:
+    raise ValueError("Supported devices are auto, cpu, and NVIDIA CUDA devices.")
 GP_DEVICE = str(gp_device)
-torch.cuda.set_device(gp_device)
 # All models, including the worker, receive this same device selection.
-print(f"Using {GP_DEVICE}: {torch.cuda.get_device_name(gp_device)}", flush=True)
+print(f"Using {GP_DEVICE}: {gp_gpu_name or 'CPU'}", flush=True)
 
 model = YOLO("yolo26s-sem-ade20k.pt")
 
@@ -294,6 +305,33 @@ if gp_source_path not in sys.path:
 
 from depth_anything_3.api import DepthAnything3
 
+
+class GPLocalDepthAnything3(DepthAnything3):
+    """Use FP32 on CPU; preserve the pinned DA3 GPU precision policy."""
+
+    @torch.inference_mode()
+    def forward(
+        self,
+        image: torch.Tensor,
+        extrinsics: torch.Tensor | None = None,
+        intrinsics: torch.Tensor | None = None,
+        export_feat_layers: list[int] | None = None,
+        infer_gs: bool = False,
+        use_ray_pose: bool = False,
+        ref_view_strategy: str = "saddle_balanced",
+    ) -> dict[str, torch.Tensor]:
+        # The upstream forward method queries CUDA even when its input is on CPU.
+        if image.device.type == "cpu":
+            return self.model(
+                image, extrinsics, intrinsics, export_feat_layers,
+                infer_gs, use_ray_pose, ref_view_strategy,
+            )
+        return super().forward(
+            image, extrinsics, intrinsics, export_feat_layers,
+            infer_gs, use_ray_pose, ref_view_strategy,
+        )
+
+
 """### 3.4 Model settings"""
 
 GP_GRID_SPACING = 1.0
@@ -319,7 +357,7 @@ GP_BODY_NMS_IOU = 0.50
 GP_BODY_MAX_DETECTIONS = 300
 GP_BODY_MATCH_IOU = 0.40
 GP_BODY_MATCH_MARGIN = 0.05
-GP_BODY_HALF = True
+GP_BODY_HALF = gp_device.type == "cuda"
 GP_BODY_ARROW_HEIGHT_FRACTION = 0.45
 GP_BODY_ARROW_COLOR = (255, 230, 0)
 GP_BODY_CONE_WIDTH_DEG = 0.0  # Display only.
@@ -357,7 +395,7 @@ if (
     "gp_da3_model" not in globals()
     or globals().get("gp_loaded_da3_weights") != GP_DA3_WEIGHTS
 ):
-    gp_da3_model = DepthAnything3.from_pretrained(GP_DA3_WEIGHTS).to(gp_device).eval()
+    gp_da3_model = GPLocalDepthAnything3.from_pretrained(GP_DA3_WEIGHTS).to(gp_device).eval()
     gp_loaded_da3_weights = GP_DA3_WEIGHTS
 else:
     gp_da3_model = gp_da3_model.to(gp_device).eval()
@@ -1411,7 +1449,7 @@ class GPVideoTracker:
     def __init__(self, processed_fps):
         import ultralytics
         if ultralytics.__version__ != "8.4.215":
-            raise RuntimeError("This pipeline expects ultralytics==8.4.215. Run setup-nvidia.ps1, then restart the pipeline.")
+            raise RuntimeError("This pipeline expects ultralytics==8.4.215. Run setup.ps1, then restart the pipeline.")
         from ultralytics.trackers.bot_sort import BOTSORT
         from ultralytics.utils import YAML
         from ultralytics.trackers.basetrack import TrackState
@@ -2268,7 +2306,7 @@ def gp_run_video():
     manifest = {
         "schema_version": 4, "input": info, "settings": settings,
         "packages": packages, "python": platform.python_version(),
-        "device": GP_DEVICE, "gpu": torch.cuda.get_device_name(gp_device),
+        "device": GP_DEVICE, "gpu": gp_gpu_name,
         "torch_cuda": torch.version.cuda,
         "output_fps": output_fps, "video_codec": "mp4v", "audio_included": False,
         "timestamp_basis": "source frame index / effective input fps; CFR assumption",

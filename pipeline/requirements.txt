@@ -1,4 +1,4 @@
-# CUDA PyTorch is installed first by setup-nvidia.ps1.
+# The selected PyTorch build is installed first by setup.ps1.
 torch==2.7.1
 torchvision==0.22.1
 ultralytics==8.4.215
