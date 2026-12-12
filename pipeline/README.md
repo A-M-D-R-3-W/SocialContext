@@ -46,11 +46,19 @@ environment with `--device cpu` too.
 Results are saved in a new folder under `pipeline/video_outputs/`, including the
 annotated video and prediction files.
 
-## Test video execution
+## Pipeline settings
+
+Edit `pipeline/settings.py` for video selection, output flags, and model paths.
+Grouping thresholds and colors remain in `pipeline/grouping.py`.
+
+The entry script exposes `main(argv=None)`. Importing it does not parse arguments,
+load models, or change the working directory.
+
+## Test startup and video execution
 
 ```powershell
 .\pipeline\.venv\Scripts\python.exe -m unittest discover -s .\pipeline\tests -v
 ```
 
-These tests cover frame selection, output records, interruption, and failure
-cleanup without loading inference models.
+These tests cover startup options, device selection, frame selection, output
+records, interruption, and failure cleanup without loading inference models.

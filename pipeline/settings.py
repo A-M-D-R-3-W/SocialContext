@@ -1,3 +1,6 @@
+from pathlib import Path
+
+
 GP_TRACK_LOST_SECONDS = 1.0
 GP_TRACK_GMC_METHOD = "sparseOptFlow"  # "none" disables camera-motion compensation.
 GP_PERSON_CONF = 0.35
@@ -93,3 +96,18 @@ GP_DA3_FLOOR_MEDIAN_Z = 5.0
 GP_MAX_IMAGE_SIDE = 1024
 
 GP_DA3_COMMIT = "3d835ec1a5802d64a8b8b15f817a1ab54809bfe4"
+
+# Video selection and output behavior.
+GP_START_SECONDS = 0.0
+GP_END_SECONDS = None  # None = full video.
+GP_FRAME_STRIDE = 1  # 1 = every frame.
+GP_FPS_OVERRIDE = None  # Only if reported FPS is wrong.
+GP_SAVE_VIDEO = True
+GP_PREVIEW_GROUND = False
+GP_STOP_ON_ERROR = True
+GP_PREPARE_BROWSER_VIDEO = True  # Convert to H.264.
+GP_SHOW_LAST_FRAME = False
+
+GP_DA3_WEIGHTS = "depth-anything/DA3-SMALL"
+GP_POSE_WEIGHTS = "yolo26s-pose.pt"
+GP_SCENE_MODEL_PATH = Path("models/resnet18_scene_classifier.pth")

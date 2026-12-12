@@ -238,6 +238,12 @@ def gp_assign_groups(people, reference_height):
 
 
 class GPGroupMemory:
+    """Remember group IDs through gaps using a shared core of two tracks.
+
+    Membership hold and identity retention have separate timers. Splits and
+    merges continue only one ID per match, and expired IDs are not recycled.
+    """
+
     def __init__(self):
         self.pairs = {}
         self.previous_groups = {}
