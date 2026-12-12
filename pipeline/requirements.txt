@@ -1,0 +1,27 @@
+# CUDA PyTorch is installed first by setup-nvidia.ps1.
+torch==2.7.1
+torchvision==0.22.1
+ultralytics==8.4.215
+numpy==1.26.4
+opencv-python==4.11.0.86
+lap>=0.5.12
+matplotlib
+pandas
+packaging
+omegaconf
+einops>=0.7
+addict
+evo
+trimesh
+pycolmap
+plyfile
+imageio
+scipy
+moviepy==1.0.3
+safetensors
+huggingface-hub==0.36.0
+PyYAML
+seaborn
+requests
+tqdm
+setuptools<81

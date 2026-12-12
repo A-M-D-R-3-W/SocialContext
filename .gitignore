@@ -19,6 +19,8 @@ __pycache__/
 /outputs/
 /runs/
 /pipeline_notebook/video_outputs/
+/pipeline/video_outputs/
+/pipeline/.cache/
 
 # Downloaded models and local checkpoints
 weights/
@@ -32,6 +34,9 @@ dinov3-vits16-pretrain-lvd1689m/
 !/pipeline_notebook/yolo26s-pose.pt
 !/pipeline_notebook/yolo26s-sem-ade20k.pt
 !/pipeline_notebook/models/resnet18_scene_classifier.pth
+!/pipeline/yolo26s-pose.pt
+!/pipeline/yolo26s-sem-ade20k.pt
+!/pipeline/models/resnet18_scene_classifier.pth
 
 # OS metadata
 .DS_Store

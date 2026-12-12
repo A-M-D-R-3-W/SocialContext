@@ -13,6 +13,10 @@ CS470 research project at Sonoma State University. The system analyzes RGB video
 
 ## Available code
 
+The [local NVIDIA pipeline](pipeline/README.md) runs scene classification and
+group estimation on a video. It includes a PowerShell environment setup script
+and a short functionality test command.
+
 The [activity recognition module](activity/README.md) provides standalone inference on cropped RGB images. The pipeline above describes the research system.
 
 ## Results reported in the paper
