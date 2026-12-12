@@ -28,6 +28,9 @@ powershell -ExecutionPolicy Bypass -File .\pipeline\setup.ps1 -Device cpu
 This processes ten frames of the included sample video. Remove `--max-frames 10`
 to process the whole video.
 
+From the `pipeline/` directory, you can also run
+`.\.venv\Scripts\python.exe -m social_context --max-frames 10`.
+
 For the CPU environment:
 
 ```powershell
@@ -45,3 +48,22 @@ environment with `--device cpu` too.
 
 Results are saved in a new folder under `pipeline/video_outputs/`, including the
 annotated video and prediction files.
+
+## Pipeline settings
+
+Edit `pipeline/social_context/settings.py` for video selection, output flags, and model paths.
+Grouping thresholds and colors remain in `pipeline/social_context/analysis/grouping.py`.
+Bundled model weights are stored in `pipeline/models/`.
+JointBDOE attribution and license are in [models/JointBDOE-NOTICE.md](models/JointBDOE-NOTICE.md).
+
+The entry script exposes `main(argv=None)`. Importing it does not parse arguments,
+load models, or change the working directory.
+
+## Test startup and video execution
+
+```powershell
+.\pipeline\.venv\Scripts\python.exe -m unittest discover -s .\pipeline\tests -v
+```
+
+These tests cover startup options, device selection, frame selection, output
+records, interruption, and failure cleanup without loading inference models.
