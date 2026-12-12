@@ -1,6 +1,6 @@
 import numpy as np
 
-from settings import GP_PLANE_TOLERANCE, GP_MAX_RANGE
+from settings import GP_PLANE_TOLERANCE, GP_MAX_RANGE, GP_BODY_YAW_OFFSET_DEG
 
 
 def gp_plane_axes(normal):
@@ -83,3 +83,11 @@ def gp_intersect_plane(rays, normal, offset):
         & (np.linalg.norm(points, axis=-1) < GP_MAX_RANGE)
     )
     return points, valid
+
+
+def gp_body_direction(yaw_mebow_deg, normal):
+    angle = np.deg2rad((float(yaw_mebow_deg) + GP_BODY_YAW_OFFSET_DEG) % 360)
+    ground_xy = np.array([-np.sin(angle), np.cos(angle)])
+    right, forward = gp_plane_axes(normal)
+    direction = ground_xy[0] * right + ground_xy[1] * forward
+    return ground_xy, direction, float(np.degrees(np.arctan2(ground_xy[0], ground_xy[1])) % 360)
