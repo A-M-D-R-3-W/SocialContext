@@ -16,7 +16,6 @@ from ..analysis.tracking import GPVideoTracker
 from ..settings import (
     GP_BODY_ENABLED,
     GP_DA3_FLOOR_MEDIAN_Z,
-    GP_MAX_IMAGE_SIDE,
     GP_MAX_RANGE,
     GP_PERSONAL_SPACE_K,
 )
@@ -25,13 +24,6 @@ from ..settings import (
 def gp_new_video_state(processed_fps):
     return {"tracker": GPVideoTracker(processed_fps), "group_memory": GPGroupMemory(),
             "stabilizer": GPStabilizer(), "partial_prediction": None}
-
-
-def gp_resize_video_frame(frame):
-    h, w = frame.shape[:2]
-    factor = min(1., GP_MAX_IMAGE_SIDE / max(h, w))
-    size = (max(2, int(round(w * factor)) // 2 * 2), max(2, int(round(h * factor)) // 2 * 2))
-    return cv2.resize(frame, size, interpolation=cv2.INTER_AREA) if size != (w, h) else frame.copy()
 
 
 def gp_empty_view(frame_index, timestamp, image_hw):

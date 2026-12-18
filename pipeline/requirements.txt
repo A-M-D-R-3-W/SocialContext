@@ -19,7 +19,8 @@ imageio
 scipy
 moviepy==1.0.3
 safetensors
-huggingface-hub==0.36.0
+huggingface-hub==2.4.0
+transformers==5.27.1
 PyYAML
 seaborn
 requests
