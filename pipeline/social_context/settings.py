@@ -1,13 +1,66 @@
 from pathlib import Path
 
 
+# Run options.
+GP_START_SECONDS = 0.0
+GP_END_SECONDS = None  # None = full video.
+GP_FRAME_STRIDE = 1  # 1 = every frame.
+GP_FPS_OVERRIDE = None  # Only if reported FPS is wrong.
+GP_MAX_IMAGE_SIDE = 1024
+GP_SAVE_VIDEO = True
+GP_STOP_ON_ERROR = True
+GP_PREVIEW_GROUND = False
+GP_SHOW_LAST_FRAME = False
+GP_PREPARE_BROWSER_VIDEO = True  # Convert to H.264.
+
+# Model settings.
+GP_GROUND_WEIGHTS = "models/yolo26s-sem-ade20k.pt"
+GP_POSE_WEIGHTS = "models/yolo26s-pose.pt"
+GP_SCENE_MODEL_PATH = Path("models/resnet18_scene_classifier.pth")
+GP_DA3_WEIGHTS = "depth-anything/DA3-SMALL"
+GP_DA3_COMMIT = "3d835ec1a5802d64a8b8b15f817a1ab54809bfe4"
+GP_BODY_REPO_COMMIT = '362f999e22bd50a4e73aca882b58c13f8a96a13c'
+GP_BODY_WEIGHTS_PATH = Path(__file__).resolve().parents[1] / "models/coco_s_1024_e500_t010_w005_best.pt"
+GP_BODY_WEIGHTS_SHA256 = 'bc6d63ee0f685a888e5ff94a84d8244ce23a817223010e100459137bacae3e27'
+
+GP_PERSON_CONF = 0.35
+GP_BODY_ENABLED = True
+GP_BODY_CONF = 0.35  # Detection score, not angle confidence.
+GP_BODY_IMGSZ = 1024
+GP_BODY_NMS_IOU = 0.50
+GP_BODY_MAX_DETECTIONS = 300
+GP_BODY_TIMEOUT_SECONDS = 180.0
+
+GP_SCENE_MODEL_NAME = "resnet18"  # Torchvision architecture name.
+GP_SCENE_RESIZE_SIZE = 256  # Resize shorter edge, preserving aspect ratio.
+GP_SCENE_INPUT_SIZE = 224   # Center crop size, as in evaluation_transform.
+GP_SCENE_MEAN = (0.485, 0.456, 0.406)
+GP_SCENE_STD = (0.229, 0.224, 0.225)
+GP_DA3_PROCESS_RES = 504
+GP_DA3_FLOOR_MEDIAN_Z = 5.0
+
+# Analysis.
+# Tracking.
 GP_TRACK_LOST_SECONDS = 1.0
 GP_TRACK_GMC_METHOD = "sparseOptFlow"  # "none" disables camera-motion compensation.
-GP_PERSON_CONF = 0.35
 
+# Ground projection, person size, and body orientation.
 GP_PLANE_TOLERANCE = 0.10
 GP_MAX_RANGE = 40.0
+GP_PERSON_ANCHOR = "bbox"  # "bbox" or "ankles".
+GP_ANKLE_CONF = 0.50
+GP_REQUIRE_BOTH_ANKLES = False
+GP_KEYPOINT_CONF = 0.30
+GP_HEIGHT_MIN_BOX_PX = 40
+GP_HEIGHT_MIN_SAMPLES = 1
+GP_HEIGHT_MAD_LIMIT = 3.5
+GP_REFERENCE_HEIGHT_FALLBACK = None  # Relative units.
+GP_PERSONAL_SPACE_K = 0.9
+GP_BODY_MATCH_IOU = 0.40
+GP_BODY_MATCH_MARGIN = 0.05
+GP_BODY_YAW_OFFSET_DEG = 0.0
 
+# Temporal stabilization.
 GP_STABILIZATION_ENABLED = True
 GP_STABILIZE_GEOMETRY = True
 GP_SMOOTH_INTRINSICS = True
@@ -37,77 +90,25 @@ GP_HEADING_MIN_CUTOFF = 1.5
 GP_HEADING_BETA = 0.25
 GP_HEIGHT_MIN_CUTOFF = 1.0
 GP_HEIGHT_BETA = 0.25
-GP_KEYPOINT_CONF = 0.30
-GP_BODY_YAW_OFFSET_DEG = 0.0
-GP_PERSONAL_SPACE_K = 0.9
 
+# Rendering.
 GP_DRAW_GROUND = False          # True = show floor segmentation.
 GP_DRAW_BUBBLES = True
 GP_DRAW_TOPDOWN = True
+GP_DRAW_LOST_TRACKS = False
+GP_SHOW_SKELETON = False # True = show skeleton
+GP_OUTPUT_MAX_WIDTH = None
+GP_UNPROJECTED_COLOR = (255, 165, 40)
+GP_HELD_COLOR = (255, 225, 80)
+GP_BODY_ARROW_COLOR = (255, 230, 0)
+GP_BODY_ARROW_HEIGHT_FRACTION = 0.45
+GP_BODY_CONE_WIDTH_DEG = 0.0  # Display only.
+
 GP_TOPDOWN_X_LIMITS = (-10.0, 10.0)  # Relative units.
 GP_TOPDOWN_Y_LIMITS = (-2.0, 20.0)
 GP_TOPDOWN_PANEL_WIDTH = 420
-GP_DRAW_LOST_TRACKS = False
-GP_UNPROJECTED_COLOR = (255, 165, 40)
-GP_HELD_COLOR = (255, 225, 80)
 GP_TOPDOWN_GROUND_TEXTURE = True
 GP_TOPDOWN_SHOW_GRID = True
+GP_GRID_SPACING = 1.0
 GP_STAB_GRID_MULTIPLIER = 2.0
 GP_STAB_GRID_COLOR = (155, 155, 90)
-GP_OUTPUT_MAX_WIDTH = None
-GP_GRID_SPACING = 1.0
-GP_SHOW_SKELETON = False # True = show skeleton
-GP_BODY_ARROW_COLOR = (255, 230, 0)
-GP_BODY_CONE_WIDTH_DEG = 0.0  # Display only.
-
-GP_ANKLE_CONF = 0.50
-GP_REQUIRE_BOTH_ANKLES = False
-GP_PERSON_ANCHOR = "bbox"  # "bbox" or "ankles".
-GP_HEIGHT_MIN_BOX_PX = 40
-GP_HEIGHT_MIN_SAMPLES = 1
-GP_HEIGHT_MAD_LIMIT = 3.5
-GP_REFERENCE_HEIGHT_FALLBACK = None  # Relative units.
-
-GP_BODY_ENABLED = True
-GP_BODY_CONF = 0.35  # Detection score, not angle confidence.
-GP_BODY_MATCH_IOU = 0.40
-GP_BODY_MATCH_MARGIN = 0.05
-GP_BODY_ARROW_HEIGHT_FRACTION = 0.45
-
-GP_BODY_IMGSZ = 1024
-GP_BODY_NMS_IOU = 0.50
-GP_BODY_MAX_DETECTIONS = 300
-GP_BODY_TIMEOUT_SECONDS = 180.0
-
-GP_BODY_REPO_COMMIT = '362f999e22bd50a4e73aca882b58c13f8a96a13c'
-GP_BODY_WEIGHTS_PATH = Path(__file__).resolve().parents[1] / "models/coco_s_1024_e500_t010_w005_best.pt"
-GP_BODY_WEIGHTS_SHA256 = 'bc6d63ee0f685a888e5ff94a84d8244ce23a817223010e100459137bacae3e27'
-
-GP_SCENE_MODEL_NAME = "resnet18"  # Torchvision architecture name.
-GP_SCENE_RESIZE_SIZE = 256  # Resize shorter edge, preserving aspect ratio.
-GP_SCENE_INPUT_SIZE = 224   # Center crop size, as in evaluation_transform.
-GP_SCENE_MEAN = (0.485, 0.456, 0.406)
-GP_SCENE_STD = (0.229, 0.224, 0.225)
-
-GP_DA3_PROCESS_RES = 504
-GP_DA3_FLOOR_MEDIAN_Z = 5.0
-
-GP_MAX_IMAGE_SIDE = 1024
-
-GP_DA3_COMMIT = "3d835ec1a5802d64a8b8b15f817a1ab54809bfe4"
-
-# Video selection and output behavior.
-GP_START_SECONDS = 0.0
-GP_END_SECONDS = None  # None = full video.
-GP_FRAME_STRIDE = 1  # 1 = every frame.
-GP_FPS_OVERRIDE = None  # Only if reported FPS is wrong.
-GP_SAVE_VIDEO = True
-GP_PREVIEW_GROUND = False
-GP_STOP_ON_ERROR = True
-GP_PREPARE_BROWSER_VIDEO = True  # Convert to H.264.
-GP_SHOW_LAST_FRAME = False
-
-GP_DA3_WEIGHTS = "depth-anything/DA3-SMALL"
-GP_GROUND_WEIGHTS = "models/yolo26s-sem-ade20k.pt"
-GP_POSE_WEIGHTS = "models/yolo26s-pose.pt"
-GP_SCENE_MODEL_PATH = Path("models/resnet18_scene_classifier.pth")
