@@ -18,7 +18,6 @@ __pycache__/
 /_external_ActivityDataset/
 /outputs/
 /runs/
-/pipeline_notebook/video_outputs/
 /pipeline/video_outputs/
 /pipeline/.cache/
 
@@ -31,9 +30,6 @@ dinov3-vits16-pretrain-lvd1689m/
 *.safetensors
 
 # Bundled pipeline models
-!/pipeline_notebook/yolo26s-pose.pt
-!/pipeline_notebook/yolo26s-sem-ade20k.pt
-!/pipeline_notebook/models/resnet18_scene_classifier.pth
 !/pipeline/models/yolo26s-pose.pt
 !/pipeline/models/yolo26s-sem-ade20k.pt
 !/pipeline/models/resnet18_scene_classifier.pth
