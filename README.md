@@ -11,13 +11,11 @@ CS470 research project at Sonoma State University. The system analyzes RGB video
 | Activity recognition | A frozen DINOv3 ViT-S/16 backbone and a trained multi-label head score each group crop for conversation, walking, standing, sitting, studying, and queueing. |
 | Integration | Scene, group, and activity predictions provide context for navigation decisions, such as going around a group or a queue. |
 
-## Available code
+## Run the pipeline
 
-The [local pipeline](pipeline/README.md) runs scene classification and
-group estimation on a video using CPU or NVIDIA GPU. It includes a PowerShell
-environment setup script and a short functionality test command.
-
-The [activity recognition module](activity/README.md) provides standalone inference on cropped RGB images. The pipeline above describes the research system.
+Use the [setup and run instructions](pipeline/README.md) to process the bundled
+example video or your own video. The pipeline writes an annotated video and
+per-frame predictions for the scene, detected groups, and group activities.
 
 ## Results reported in the paper
 

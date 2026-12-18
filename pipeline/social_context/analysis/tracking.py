@@ -30,7 +30,10 @@ class GPVideoTracker:
     def __init__(self, processed_fps):
         import ultralytics
         if ultralytics.__version__ != "8.4.215":
-            raise RuntimeError("This pipeline expects ultralytics==8.4.215. Run setup.ps1, then restart the pipeline.")
+            raise RuntimeError(
+                "This pipeline expects ultralytics==8.4.215. "
+                "Install the dependencies from pipeline/requirements.txt and rerun the pipeline."
+            )
         from ultralytics.trackers.bot_sort import BOTSORT
         from ultralytics.utils import YAML
         from ultralytics.trackers.basetrack import TrackState
