@@ -1,4 +1,4 @@
-"""Write per-video predictions, metrics, annotated video, and run manifests."""
+"""Record outputs for the application's externally-owned video loop."""
 
 from __future__ import annotations
 
@@ -11,22 +11,14 @@ import uuid
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from itertools import count
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Mapping
+from typing import Any, Mapping
 
 import cv2
 import numpy as np
 import torch
 
-from .frame_processing import gp_empty_view, gp_new_video_state, gp_resize_video_frame
 from ..outputs.prediction_exports import GP_FRAME_FIELDS, gp_frame_summary, gp_json_safe
-from ..visualization.rendering import gp_render_video_frame
-from .video_io import gp_probe_video
-
-if TYPE_CHECKING:
-    from .frame_processing import GPFrameProcessor
-    from ..inference.scene_classifier import GPSceneClassifier
 
 
 VideoRun = dict[str, Any]
@@ -116,33 +108,59 @@ def gp_validate_video_settings(
             "Require 0 <= facing < back-to-back <= 180 and same-direction in [0, 180]."
         )
 
-    output_max_width = settings_snapshot["GP_OUTPUT_MAX_WIDTH"]
-    if output_max_width is not None and (
-        not isinstance(output_max_width, int) or output_max_width < 320
-    ):
-        raise ValueError("GP_OUTPUT_MAX_WIDTH must be None or an integer of at least 320.")
 
-
-class GPVideoRunner:
-    """Own video I/O and retain partial results in ``last_run`` after failures."""
+class GPVideoRecorder:
+    """Persist per-frame results while ``main.py`` owns video processing."""
 
     def __init__(
         self,
         *,
-        frame_processor: GPFrameProcessor,
-        scene_classifier: GPSceneClassifier,
         options: GPVideoRunOptions,
         settings_snapshot: Mapping[str, Any],
         device: str,
         gpu_name: str | None,
+        video_info: Mapping[str, Any],
     ) -> None:
-        self.frame_processor = frame_processor
-        self.scene_classifier = scene_classifier
+        gp_validate_video_settings(options, settings_snapshot)
         self.options = options
         self.settings_snapshot = dict(settings_snapshot)
         self.device = device
         self.gpu_name = gpu_name
+        self.video_info = dict(video_info)
+        self.output_fps = self.video_info["fps"] / options.frame_stride
         self.last_run: VideoRun | None = None
+        self._writer = None
+        self._output_size: tuple[int, int] | None = None
+        self._finished = False
+
+        run_name = (
+            datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+            + "_"
+            + uuid.uuid4().hex[:8]
+        )
+        self.output_dir = (
+            Path(options.output_root).expanduser().resolve() / run_name
+        )
+        self.output_dir.mkdir(parents=True)
+        self.paths = {
+            "video": self.output_dir / "stabilized.mp4",
+            "predictions": self.output_dir / "predictions.jsonl",
+            "metrics": self.output_dir / "frame_metrics.csv",
+            "manifest": self.output_dir / "run_manifest.json",
+        }
+        self._predictions_file = self.paths["predictions"].open(
+            "w", encoding="utf-8"
+        )
+        self._summary_file = self.paths["metrics"].open(
+            "w", newline="", encoding="utf-8"
+        )
+        self._summary_writer = csv.DictWriter(
+            self._summary_file,
+            fieldnames=GP_FRAME_FIELDS,
+        )
+        self._summary_writer.writeheader()
+        self.manifest = self._new_manifest()
+        self._write_manifest()
 
     def _manifest_settings(self) -> dict[str, Any]:
         settings = {}
@@ -156,38 +174,14 @@ class GPVideoRunner:
                 settings[name] = gp_json_safe(value)
         return settings
 
-    def run(self) -> VideoRun:
-        """Write a run, returning partial results on interruption.
-
-        Other errors propagate after saving the manifest and available outputs.
-        Preflight errors occur before ``last_run`` is updated.
-        """
+    def _new_manifest(self) -> dict[str, Any]:
         options = self.options
-        gp_validate_video_settings(options, self.settings_snapshot)
-        info = gp_probe_video(options.video_path, options.fps_override)
-        fps = info["fps"]
-        first_frame = math.ceil(options.start_seconds * fps - 1e-9)
+        first_frame = math.ceil(options.start_seconds * self.video_info["fps"] - 1e-9)
         end_frame = (
             None
             if options.end_seconds is None
-            else math.ceil(options.end_seconds * fps - 1e-9)
+            else math.ceil(options.end_seconds * self.video_info["fps"] - 1e-9)
         )
-        output_fps = fps / options.frame_stride
-        state = gp_new_video_state(output_fps)
-
-        run_name = (
-            datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-            + "_"
-            + uuid.uuid4().hex[:8]
-        )
-        output_dir = Path(options.output_root).expanduser().resolve() / run_name
-        output_dir.mkdir(parents=True)
-        paths = {
-            "video": output_dir / "stabilized.mp4",
-            "predictions": output_dir / "predictions.jsonl",
-            "metrics": output_dir / "frame_metrics.csv",
-            "manifest": output_dir / "run_manifest.json",
-        }
         packages = {}
         for package in (
             "ultralytics", "torch", "numpy", "opencv-python",
@@ -195,16 +189,16 @@ class GPVideoRunner:
         ):
             with suppress(importlib.metadata.PackageNotFoundError):
                 packages[package] = importlib.metadata.version(package)
-        manifest = {
+        return {
             "schema_version": 4,
-            "input": info,
+            "input": self.video_info,
             "settings": self._manifest_settings(),
             "packages": packages,
             "python": platform.python_version(),
             "device": self.device,
             "gpu": self.gpu_name,
             "torch_cuda": torch.version.cuda,
-            "output_fps": output_fps,
+            "output_fps": self.output_fps,
             "video_codec": "mp4v",
             "audio_included": False,
             "timestamp_basis": "source frame index / effective input fps; CFR assumption",
@@ -234,147 +228,99 @@ class GPVideoRunner:
             "completed": False,
             "stop_reason": "initializing",
         }
-        paths["manifest"].write_text(
-            json.dumps(gp_json_safe(manifest), indent=2, allow_nan=False),
+
+    def _write_manifest(self) -> None:
+        self.paths["manifest"].write_text(
+            json.dumps(gp_json_safe(self.manifest), indent=2, allow_nan=False),
             encoding="utf-8",
         )
-        capture = writer = None
-        last_prediction = last_visuals = None
-        stop_reason = "eof_or_decode_end"
-        normal_exit = False
-        try:
-            capture = cv2.VideoCapture(info["path"])
-            if not capture.isOpened():
-                raise RuntimeError("Input video could not be reopened.")
-            with (
-                paths["predictions"].open("w", encoding="utf-8") as predictions_file,
-                paths["metrics"].open("w", newline="", encoding="utf-8") as summary_file,
-            ):
-                summary_writer = csv.DictWriter(summary_file, fieldnames=GP_FRAME_FIELDS)
-                summary_writer.writeheader()
-                for frame_index in count():
-                    reached_frame_limit = (
-                        options.max_frames is not None
-                        and manifest["frames_attempted"] >= options.max_frames
-                    )
-                    if reached_frame_limit:
-                        stop_reason = "max_frames"
-                        break
-                    if end_frame is not None and frame_index >= end_frame:
-                        stop_reason = "end_seconds"
-                        break
-                    ok, frame = capture.read()
-                    if not ok:
-                        reported_count = info["frame_count_reported"]
-                        if reported_count and frame_index < reported_count - 1:
-                            stop_reason = "early_decode_end"
-                        break
-                    if frame_index < first_frame:
-                        continue
-                    if (frame_index - first_frame) % options.frame_stride:
-                        continue
 
-                    timestamp = frame_index / fps
-                    bgr = gp_resize_video_frame(frame)
-                    scene = self.scene_classifier.predict(frame)
-                    del frame
-                    state["partial_prediction"] = None
-                    pipeline_error = None
-                    try:
-                        prediction, visuals = self.frame_processor.process_frame(
-                            bgr, timestamp, frame_index, state
-                        )
-                    except Exception as error:
-                        # Record the failed frame before applying stop_on_error.
-                        pipeline_error = error
-                        prediction = state["partial_prediction"] or gp_empty_view(
-                            frame_index, timestamp, bgr.shape[:2]
-                        )
-                        prediction.update(
-                            status="error", reason=f"{type(error).__name__}: {error}"
-                        )
-                        visuals = {"rgb": cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)}
+    def write_rendered_frame(self, rendered: np.ndarray, prediction: dict) -> None:
+        """Write one final BGR frame and set its output-frame index."""
+        prediction["output_frame_index"] = None
+        if not self.options.save_video:
+            return
 
-                    prediction["scene"] = scene
-                    prediction["output_frame_index"] = None
-                    if options.save_video:
-                        rendered = gp_render_video_frame(prediction, visuals)
-                        height, width = rendered.shape[:2]
-                        size = (width, height)
-                        if writer is None:
-                            writer = cv2.VideoWriter(
-                                str(paths["video"]),
-                                cv2.VideoWriter_fourcc(*"mp4v"),
-                                output_fps,
-                                size,
-                            )
-                            if not writer.isOpened():
-                                raise RuntimeError(
-                                    "MP4 writer could not open. Check OpenCV codec support."
-                                )
-                            manifest["output_size_wh"] = list(size)
-                            output_size = size
-                        elif size != output_size:
-                            raise RuntimeError(
-                                "Video frame dimensions changed; use a constant-size input video."
-                            )
-                        writer.write(rendered)
-                        del rendered
-                        prediction["output_frame_index"] = manifest["frames_written"]
-                        manifest["frames_written"] += 1
-
-                    predictions_file.write(
-                        json.dumps(gp_json_safe(prediction), allow_nan=False) + "\n"
-                    )
-                    predictions_file.flush()
-                    summary_writer.writerow(gp_frame_summary(prediction))
-                    summary_file.flush()
-                    manifest["frames_attempted"] += 1
-                    manifest["status_counts"][prediction["status"]] += 1
-                    if (
-                        manifest["frames_attempted"] == 1
-                        or manifest["frames_attempted"] % 10 == 0
-                    ):
-                        print(
-                            f'Processed {manifest["frames_attempted"]} frames '
-                            f'| {prediction["status"]}',
-                            flush=True,
-                        )
-                    last_prediction, last_visuals = prediction, visuals
-                    if pipeline_error is not None and options.stop_on_error:
-                        stop_reason = "model_or_pipeline_error"
-                        raise pipeline_error
-                normal_exit = True
-        except KeyboardInterrupt:
-            stop_reason = "interrupted"
-        except Exception as error:
-            if stop_reason != "model_or_pipeline_error":
-                stop_reason = f"error: {type(error).__name__}: {error}"
-            raise
-        finally:
-            if capture is not None:
-                capture.release()
-            if writer is not None:
-                writer.release()
-            if normal_exit and not manifest["frames_attempted"]:
-                stop_reason = "no_frames_selected_or_decoded"
-            manifest.update(
-                completed=normal_exit and stop_reason not in {
-                    "early_decode_end", "no_frames_selected_or_decoded",
-                },
-                stop_reason=stop_reason,
-                paths={name: str(path) for name, path in paths.items()},
+        height, width = rendered.shape[:2]
+        size = (width, height)
+        if self._writer is None:
+            self._writer = cv2.VideoWriter(
+                str(self.paths["video"]),
+                cv2.VideoWriter_fourcc(*"mp4v"),
+                self.output_fps,
+                size,
             )
-            paths["manifest"].write_text(
-                json.dumps(gp_json_safe(manifest), indent=2, allow_nan=False),
-                encoding="utf-8",
+            if not self._writer.isOpened():
+                raise RuntimeError(
+                    "MP4 writer could not open. Check OpenCV codec support."
+                )
+            self._output_size = size
+            self.manifest["output_size_wh"] = list(size)
+        elif size != self._output_size:
+            raise RuntimeError(
+                "Video frame dimensions changed; use a constant-size input video."
             )
-            run_result = {
-                "output_dir": output_dir,
-                "paths": paths,
-                "manifest": manifest,
-                "last_prediction": last_prediction,
-                "last_visuals": last_visuals,
-            }
-            self.last_run = run_result
-        return run_result
+        self._writer.write(rendered)
+        prediction["output_frame_index"] = self.manifest["frames_written"]
+        self.manifest["frames_written"] += 1
+
+    def write_prediction(self, prediction: dict) -> None:
+        """Write one prediction and its metrics row."""
+        self._predictions_file.write(
+            json.dumps(gp_json_safe(prediction), allow_nan=False) + "\n"
+        )
+        self._predictions_file.flush()
+        self._summary_writer.writerow(gp_frame_summary(prediction))
+        self._summary_file.flush()
+        self.manifest["frames_attempted"] += 1
+        status = prediction["status"]
+        self.manifest["status_counts"].setdefault(status, 0)
+        self.manifest["status_counts"][status] += 1
+        if (
+            self.manifest["frames_attempted"] == 1
+            or self.manifest["frames_attempted"] % 10 == 0
+        ):
+            print(
+                f'Processed {self.manifest["frames_attempted"]} frames '
+                f'| {status}',
+                flush=True,
+            )
+
+    def finish(
+        self,
+        *,
+        normal_exit: bool,
+        stop_reason: str,
+        last_prediction: dict | None,
+        last_visuals: dict | None,
+        last_frame_bgr: np.ndarray | None,
+    ) -> VideoRun:
+        """Close output resources and return the completed or partial run."""
+        if self._finished:
+            assert self.last_run is not None
+            return self.last_run
+
+        if self._writer is not None:
+            self._writer.release()
+        self._predictions_file.close()
+        self._summary_file.close()
+        if normal_exit and not self.manifest["frames_attempted"]:
+            stop_reason = "no_frames_selected_or_decoded"
+        self.manifest.update(
+            completed=normal_exit and stop_reason not in {
+                "early_decode_end", "no_frames_selected_or_decoded",
+            },
+            stop_reason=stop_reason,
+            paths={name: str(path) for name, path in self.paths.items()},
+        )
+        self._write_manifest()
+        self.last_run = {
+            "output_dir": self.output_dir,
+            "paths": self.paths,
+            "manifest": self.manifest,
+            "last_prediction": last_prediction,
+            "last_visuals": last_visuals,
+            "last_frame_bgr": last_frame_bgr,
+        }
+        self._finished = True
+        return self.last_run

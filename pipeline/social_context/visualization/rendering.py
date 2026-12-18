@@ -22,7 +22,6 @@ from ..settings import (
     GP_HELD_COLOR,
     GP_KEYPOINT_CONF,
     GP_MAX_RANGE,
-    GP_OUTPUT_MAX_WIDTH,
     GP_SHOW_SKELETON,
     GP_STAB_GRID_COLOR,
     GP_STAB_GRID_MULTIPLIER,
@@ -304,20 +303,11 @@ def gp_render_stabilized_view(prediction, visuals):
     if prediction["status"] != "ok":
         header += " | Error" if prediction["status"] == "error" else " | Geometry unavailable"
     gp_video_text(rgb, header, (6, 19), scale=.46)
-    scene = prediction.get("scene")
-    if scene is not None:
-        gp_video_text(rgb, f'Scene: {scene["label"]} ({scene["confidence"]:.1%})',
-                      (6, rgb.shape[0] - 12), scale=.60)
     if GP_DRAW_TOPDOWN:
         rgb = np.concatenate([rgb, gp_topdown_stabilized_view(prediction, visuals, rgb.shape[0])], axis=1)
     return cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
 
 
 def gp_render_video_frame(prediction, visuals):
-    rendered = gp_render_stabilized_view(prediction, visuals)
-    if GP_OUTPUT_MAX_WIDTH and rendered.shape[1] > GP_OUTPUT_MAX_WIDTH:
-        scale = GP_OUTPUT_MAX_WIDTH / rendered.shape[1]
-        size = (int(GP_OUTPUT_MAX_WIDTH) // 2 * 2,
-                max(2, int(round(rendered.shape[0] * scale)) // 2 * 2))
-        rendered = cv2.resize(rendered, size, interpolation=cv2.INTER_AREA)
-    return rendered
+    """Render social-context overlays without resizing the final frame."""
+    return gp_render_stabilized_view(prediction, visuals)

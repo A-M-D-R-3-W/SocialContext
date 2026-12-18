@@ -54,7 +54,6 @@ GP_TOPDOWN_GROUND_TEXTURE = True
 GP_TOPDOWN_SHOW_GRID = True
 GP_STAB_GRID_MULTIPLIER = 2.0
 GP_STAB_GRID_COLOR = (155, 155, 90)
-GP_OUTPUT_MAX_WIDTH = None
 GP_GRID_SPACING = 1.0
 GP_SHOW_SKELETON = False # True = show skeleton
 GP_BODY_ARROW_COLOR = (255, 230, 0)
@@ -83,12 +82,6 @@ GP_BODY_REPO_COMMIT = '362f999e22bd50a4e73aca882b58c13f8a96a13c'
 GP_BODY_WEIGHTS_PATH = Path(__file__).resolve().parents[1] / "models/coco_s_1024_e500_t010_w005_best.pt"
 GP_BODY_WEIGHTS_SHA256 = 'bc6d63ee0f685a888e5ff94a84d8244ce23a817223010e100459137bacae3e27'
 
-GP_SCENE_MODEL_NAME = "resnet18"  # Torchvision architecture name.
-GP_SCENE_RESIZE_SIZE = 256  # Resize shorter edge, preserving aspect ratio.
-GP_SCENE_INPUT_SIZE = 224   # Center crop size, as in evaluation_transform.
-GP_SCENE_MEAN = (0.485, 0.456, 0.406)
-GP_SCENE_STD = (0.229, 0.224, 0.225)
-
 GP_DA3_PROCESS_RES = 504
 GP_DA3_FLOOR_MEDIAN_Z = 5.0
 
@@ -110,4 +103,3 @@ GP_SHOW_LAST_FRAME = False
 GP_DA3_WEIGHTS = "depth-anything/DA3-SMALL"
 GP_GROUND_WEIGHTS = "models/yolo26s-sem-ade20k.pt"
 GP_POSE_WEIGHTS = "models/yolo26s-pose.pt"
-GP_SCENE_MODEL_PATH = Path("models/resnet18_scene_classifier.pth")
